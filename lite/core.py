@@ -144,8 +144,8 @@ def ld_json(soup, types):
         while stack:
             obj = stack.pop(0)
             if isinstance(obj, dict):
-                kind = obj.get("@type")
-                if kind in types or (isinstance(kind, list) and set(kind) & set(types)):
+                kind = obj.get("@type")  # a string, or a list like ["WebPage", "FAQPage"]
+                if any(isinstance(k, str) and k in types for k in (kind if isinstance(kind, list) else [kind])):
                     return obj
                 stack.extend(obj.get("@graph") or [])
     return {}
@@ -349,12 +349,14 @@ body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 -apple-system,B
 a{color:inherit;text-decoration:none}
 .bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;height:52px;padding:0 16px;
   background:var(--bg);border-bottom:1px solid var(--line)}
-.brand{font-weight:800;font-size:19px;letter-spacing:-.3px;white-space:nowrap}
+.brand{font-weight:800;font-size:19px;letter-spacing:-.3px;white-space:nowrap;min-width:0;overflow:hidden;
+  text-overflow:ellipsis}
 .brand b{color:var(--accent)}
-.back{color:var(--accent);font-weight:600;font-size:16px;padding:8px 8px 8px 0}
+.back{color:var(--accent);font-weight:600;font-size:16px;padding:8px 8px 8px 0;white-space:nowrap;flex:none}
+@media (max-width:360px){.bar{gap:9px}.brand{font-size:17px}.back,.nextbtn{font-size:15px}}
 .spacer{flex:1}
 .updated{color:var(--muted);font-size:13px;white-space:nowrap}
-.icon{display:flex;padding:8px;margin:0 -6px;color:var(--fg)}
+.icon{display:flex;flex:none;padding:8px;margin:0 -6px;color:var(--fg)}
 .bar .icon:last-child{margin-right:-8px}
 h1.hub{font-size:22px;margin:22px 0 14px}
 .outlets{display:grid;gap:12px}
@@ -413,6 +415,14 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
 .update{border-left:2px solid var(--accent);padding:0 0 2px 14px;margin:0 0 24px}
 .update .when{color:var(--accent);font-size:13px;font-weight:700}
 .body .update h3{font-size:18px;margin:.15em 0 .45em}
+.nextbtn{color:var(--accent);font-weight:700;font-size:16px;padding:8px 2px;white-space:nowrap;flex:none}
+.upnext{display:flex;gap:12px;align-items:center;margin-top:28px;padding:14px;border-radius:10px;background:var(--card)}
+.upnext .t{flex:1;font-size:16px;font-weight:700;line-height:1.35}
+.upnext small{display:block;margin-bottom:4px;color:var(--accent);font-size:12px;font-weight:700;
+  text-transform:uppercase;letter-spacing:.4px}
+.upnext img{flex:none;width:84px;height:63px;object-fit:cover;border-radius:6px;background:var(--line)}
+.upnext .arrow{flex:none;font-size:26px;line-height:1;color:var(--muted)}
+.upnext+.orig{margin-top:14px}
 .orig{display:block;margin-top:28px;padding:14px;text-align:center;border:1px solid var(--line);
   border-radius:8px;color:var(--muted);font-size:14px}
 .err{padding:40px 0;text-align:center;color:var(--muted)}
@@ -440,12 +450,22 @@ document.querySelectorAll('.chips a').forEach(function(a){a.addEventListener('cl
 var s=document.getElementById(a.hash.slice(1));if(!s)return;e.preventDefault();s.scrollIntoView();
 history.replaceState(null,'',a.hash)})});
 var loadedAt=Date.now();
-addEventListener('pageshow',function(e){if(e.persisted&&Date.now()-loadedAt>18e5)location.reload()});
+function toLastRead(){try{var k='lite-last:'+location.pathname,p=sessionStorage.getItem(k);if(!p)return;
+sessionStorage.removeItem(k);var a=document.querySelector('main a[href="'+p+'"]');if(!a)return;
+var r=a.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight)a.scrollIntoView({block:'center'})}catch(e){}}
+addEventListener('pageshow',function(e){if(!e.persisted)return;
+if(Date.now()-loadedAt>18e5)location.reload();else toLastRead()});
 (function(){var k='lite-scroll:'+location.pathname,n=performance.getEntriesByType('navigation')[0];
 addEventListener('pagehide',function(){sessionStorage.setItem(k,String(scrollY))});
-if(n&&n.type==='back_forward'){var y=+sessionStorage.getItem(k);
-if(y){history.scrollRestoration='manual';scrollTo(0,y);addEventListener('load',function(){scrollTo(0,y)})}}})();
+if(n&&n.type==='back_forward'){var y=+sessionStorage.getItem(k);history.scrollRestoration='manual';
+if(y)scrollTo(0,y);addEventListener('load',function(){if(y)scrollTo(0,y);toLastRead()})}})();
 </script>"""
+
+# On an article page: remember it as the outlet's last-read story, so returning to the list (possibly
+# after several "Next" hops) scrolls to where the reader got to. "Next" replaces the current history
+# entry, so Back always goes straight to the list.
+LAST_READ_JS = "<script>try{{sessionStorage.setItem('lite-last:{home}',location.pathname)}}catch(e){{}}</script>"
+NEXT_JS = "location.replace(this.href);return false"
 
 SEARCH_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
                'stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>')
@@ -529,7 +549,8 @@ def render_front(site, front, fetched):
     return page_html(site, f"{site.brand} Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
 
-def render_article(site, a):
+def render_article(site, a, up_next=None):
+    """`up_next` is (section name, story) for the story after this one on the outlet's front page."""
     esc = html.escape
     meta = " · ".join(x for x in (a.get("byline"), format_time(a.get("published"))) if x)
     parts = ["<article>"]
@@ -544,13 +565,22 @@ def render_article(site, a):
         caption = f'<figcaption>{esc(a["caption"])}</figcaption>' if a.get("caption") else ""
         parts.append(f'<figure class="hero"><img src="{esc(safe_url(a["image"]))}" alt="">{caption}</figure>')
     parts.append(f'<div class="body">{a["body"]}</div>')
+    next_button = ""
+    if up_next:
+        section, nxt = up_next
+        img = f'<img src="{esc(nxt["image"])}" alt="" loading="lazy">' if nxt["image"] else ""
+        parts.append(f'<a class="upnext" href="{esc(nxt["link"])}" onclick="{NEXT_JS}">'
+                     f'<span class="t"><small>Up next · {esc(section)}</small>{esc(nxt["title"])}</span>{img}'
+                     f'<span class="arrow" aria-hidden="true">›</span></a>')
+        next_button = f'<a class="nextbtn" href="{esc(nxt["link"])}" onclick="{NEXT_JS}">Next ›</a>'
     parts.append(f'<a class="orig" href="{esc(a["source"])}" target="_blank" rel="noopener noreferrer">'
                  f'Open original on {esc(site.name)} ↗</a>')
     parts.append("</article>")
     for heading, stories in a.get("related") or []:
         parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
         parts.extend(story_row(st) for st in stories)
-    return page_html(site, a["title"], "".join(parts), back=True)
+    parts.append(LAST_READ_JS.format(home=site.home))
+    return page_html(site, a["title"], "".join(parts), back=True, right=next_button)
 
 
 def render_search(site, query, page=1, results=None):
@@ -746,15 +776,33 @@ def make_handler(sites):
                 live = bool(LIVE_PATH.search(source_path))
                 return self.respond(
                     site, lambda: render_article(site, cache.get("a:" + source_path, LIVE_TTL if live else ARTICLE_TTL,
-                                                                 lambda: site.article(source_path))),
+                                                                 lambda: site.article(source_path)),
+                                                 self.up_next(site, cache, source_path)),
                     30 if live else 600, "Couldn't load this article.", original)
             if rest == "/search" and site.search:
                 return self.search_page(site, cache, urllib.parse.parse_qs(url.query))
             self.send_html(render_error(site, "Page not found."), 404)
 
+        def front_data(self, site, cache):
+            return cache.get("front", FRONT_TTL, lambda: {"front": site.front(), "fetched": time.time()})
+
         def front_page(self, site, cache):
-            data = cache.get("front", FRONT_TTL, lambda: {"front": site.front(), "fetched": time.time()})
+            data = self.front_data(site, cache)
             return render_front(site, data["front"], data["fetched"])
+
+        def up_next(self, site, cache, source_path):
+            """(section, story) after this article in the outlet's front-page order, or None when the article
+            isn't on the front page (opened from search, a related list or an in-article link)."""
+            try:
+                sections = self.front_data(site, cache)["front"]["sections"]
+            except Exception:
+                return None  # the article is still worth showing without it
+            here = site.local_link(site.origin + source_path)
+            order = [(name, st) for name, stories in sections for st in stories]
+            for i, (_, st) in enumerate(order):
+                if st["link"] == here:
+                    return order[i + 1] if i + 1 < len(order) else None
+            return None
 
         def search_page(self, site, cache, params):
             # "/" would change the meaning of search paths like TOI's /topic/<query>, so it's a word break
