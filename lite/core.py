@@ -190,8 +190,13 @@ JUNK_TEXT = re.compile(r"^(?:advertisement|sponsored|sign up for|subscribe to|re
                        r"also read|watch this:|follow us|click here to|get the .{0,40}newsletter|learn more:|"
                        r"link: learn more|do you have an opinion on the issues raised)", re.I)
 # Affiliate asides left in running text once their links are gone: "( learn more )", "(see rates and fees)"
-ASIDE = r"(?:learn more|see rates (?:and|&) fees|rates (?:and|&) fees|terms apply)"
-INLINE_JUNK = re.compile(rf"\s*\(\s*{ASIDE}\s*\)|\s*;\s*{ASIDE}\s*(?=\))", re.I)
+ASIDE = (r"(?:learn more|terms apply|(?:see )?rates (?:and|&) fees"
+         r"(?: for (?:the )?[^;,()–—]{1,60})?)")  # "see rates and fees for the Bilt Blue"
+INLINE_JUNK = re.compile(
+    rf"\s*\(\s*{ASIDE}(?:\s*;\s*{ASIDE})*\s*\)"        # "(see rates and fees)", "(… for X; see rates and fees for Y)"
+    rf"|\s*[;,]\s*{ASIDE}\s*(?=\))"                      # "(every four years, see rates and fees)"
+    rf"|\s*[–—]\s*{ASIDE}\s*[–—]",   # "Card — see rates and fees — will earn"
+    re.I)
 ASIDE_LINK = re.compile(rf"\s*{ASIDE}\s*", re.I)
 # affiliate / tracking redirects: keep the words, drop the link
 AFFILIATE_LINK = re.compile(r"linksynergy|redirectingat|skimlinks|skimresources|anrdoezrs|dpbolvw|jdoqocy|tkqlhce|"
@@ -356,6 +361,7 @@ h1.hub{font-size:22px;margin:22px 0 14px}
   border-left:6px solid var(--c)}
 .outlet .o-name{font-size:19px;font-weight:700}
 .outlet .o-tag{color:var(--muted);font-size:14px}
+@media (prefers-color-scheme:dark){.outlet{border-left-color:color-mix(in srgb,var(--c) 60%,#fff)}}
 .search{display:flex;gap:8px;margin:16px 0 6px}
 .search input{flex:1;min-width:0;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);
   border-radius:8px;background:var(--card);color:var(--fg);-webkit-appearance:none;appearance:none}
@@ -768,7 +774,9 @@ def make_handler(sites):
             except UpstreamBusy:
                 return self.send_html(render_error(site, "Too many requests right now. Try again in a minute."), 429)
             except NotAnArticle:
-                return self.send_html(render_error(site, "This page can't be shown here.", original), 404)
+                return self.send_html(render_error(
+                    site, f"This link goes to a {site.name} topic or product page, which the reader doesn't show.",
+                    original), 404)
             except urllib.error.HTTPError as exc:
                 if exc.code in (404, 410):
                     return self.send_html(render_error(site, "This story isn't available anymore.", original), 404)

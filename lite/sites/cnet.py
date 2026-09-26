@@ -18,7 +18,7 @@ BODY_DROP = [".zd-related-stories", "[class*=AuthorBio]", "[class*=author-bio]",
              "[class*=jump-link]", "[class*=table-of-contents]"]
 JUNK = re.compile(r"(?i)^(?:watch this|read more|see also|also read|don't miss|more from cnet|"
                   r"cnet'?s? (?:daily|weekly)|get cnet'?s|this story is part of|for more,|related:|"
-                  r"subscribe|add cnet as a preferred)")
+                  r"subscribe|add cnet as a preferred|jump to\b)")
 RELATED_LIMIT = 8
 
 

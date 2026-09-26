@@ -26,7 +26,8 @@ SECTION_TAGS = {"p", "h2", "h3", "h4", "blockquote"}
 # Disclaimers and plugs TPG adds around card mentions.
 JUNK = re.compile(r"(?i)^(?:the information for .{0,120} has been collected independently|editorial disclaimer|"
                   r"opinions expressed here|this post contains references to products|editor'?s note: this is a "
-                  r"recurring post|related:|daily newsletter|sign up for)")
+                  r"recurring post|related:|daily newsletter|sign up for|for rates and fees of|"
+                  r"enrollment (?:is )?required)")
 RELATED_LIMIT = 8
 
 
@@ -54,8 +55,13 @@ class PointsGuy(Site):
         segments = [s for s in parts.path.split("/") if s]
         # Articles have multi-word slugs. One-word slugs are topic hubs (/cruise/norwegian/), and short
         # /credit-cards/ slugs are card product or category pages (/credit-cards/capital-one-venture/).
+        # Articles have multi-word slugs; one-word slugs are topic hubs (/cruise/norwegian/). Card reviews
+        # ("/credit-cards/…-card-review/") are affiliate product pages, and two-word /cruise/ slugs are
+        # cruise-line hubs (/cruise/paul-gauguin/). Other product pages look like articles and get the
+        # reader's "topic or product page" notice instead.
         slug = segments[-1] if segments else ""
-        if "-" not in slug or (segments[0] == "credit-cards" and slug.count("-") < 3):
+        if ("-" not in slug or (segments[0] == "credit-cards" and slug.endswith("-review"))
+                or (segments[0] == "cruise" and slug.count("-") < 2)):
             return None
         if (parts.netloc in ("thepointsguy.com", "www.thepointsguy.com") and ARTICLE_PATH.fullmatch(parts.path)
                 and len(segments) >= 2 and segments[0] not in NOT_ARTICLE and len(segments[-1]) >= 6
