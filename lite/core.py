@@ -188,7 +188,8 @@ JUNK_CLASS = re.compile(r"(?:^|[-_])(?:ad|ads|adslot|advert|advertisement|sponso
                         r"commerce|paywall|comments?|disclosure|toc)(?:[-_]|$)", re.I)
 JUNK_TEXT = re.compile(r"^(?:advertisement|sponsored|sign up for|subscribe to|read more:|see also:|related:|"
                        r"also read|watch this:|follow us|click here to|get the .{0,40}newsletter|learn more:|"
-                       r"link: learn more|do you have an opinion on the issues raised)", re.I)
+                       r"link: learn more|do you have an opinion on the issues raised|"
+                       r"the following links will direct you to the rates and fees)", re.I)
 # Affiliate asides left in running text once their links are gone: "( learn more )", "(see rates and fees)"
 ASIDE = (r"(?:learn more|terms apply|(?:see )?rates (?:and|&) fees"
          r"(?: for (?:the )?[^;,()–—]{1,60})?)")  # "see rates and fees for the Bilt Blue"
