@@ -89,7 +89,8 @@ class Guardian(Site):
             body = self.clean("".join(self.element_html(e) for b in blocks for e in b.get("elements", [])))
         return {
             "title": plain_text(data.get("headline") or data.get("webTitle")),
-            "dek": plain_text(data.get("standfirst")),
+            # the standfirst sometimes carries a "Sign up for our newsletter" bullet; the cleaner drops it
+            "dek": plain_text(self.clean(data.get("standfirst") or "")),
             "byline": plain_text(data.get("byline")),
             "published": parse_time(data.get("webPublicationDate")),
             "image": image,

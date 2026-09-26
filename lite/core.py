@@ -164,8 +164,13 @@ def srcset_pick(srcset, target=800):
     return min(candidates, key=lambda c: abs(int(c[1]) - target))[0].lstrip(",")
 
 
+def safe_url(url):
+    """Percent-encode spaces and non-ASCII characters (e.g. a "©" in an image file name)."""
+    return re.sub(r"[^\x21-\x7e]", lambda m: urllib.parse.quote(m.group(0)), url or "")
+
+
 def story(title, link, image="", summary="", published=None, live=False, kicker=""):
-    return {"title": plain_text(title), "link": link, "image": image or "", "summary": plain_text(summary),
+    return {"title": plain_text(title), "link": link, "image": safe_url(image), "summary": plain_text(summary),
             "published": published, "live": live, "kicker": plain_text(kicker)}
 
 
@@ -191,7 +196,7 @@ ASIDE_LINK = re.compile(rf"\s*{ASIDE}\s*", re.I)
 # affiliate / tracking redirects: keep the words, drop the link
 AFFILIATE_LINK = re.compile(r"linksynergy|redirectingat|skimlinks|skimresources|anrdoezrs|dpbolvw|jdoqocy|tkqlhce|"
                             r"kqzyfj|amzn\.to|[?&]tag=|awin1|pntra|sjv\.io|shareasale|go\.skim|avantlink|"
-                            r"[?&]utm_|/oc/\d", re.I)
+                            r"[?&]utm_|/oc/\d|onemileatatime\.com/go/", re.I)
 EMPTY_CHECK = ("p", "li", "h2", "h3", "figure", "figcaption", "blockquote", "strong", "em", "a", "ul", "ol", "table")
 
 
@@ -225,16 +230,17 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
         if not src.startswith(("https://", "http://")) or re.search(r"\.svg(\?|$)|pixel|spacer|1x1", src):
             img.decompose()
             continue
-        img.attrs = {"src": src, "alt": plain_text(img.get("alt")), "loading": "lazy"}
+        img.attrs = {"src": safe_url(src), "alt": plain_text(img.get("alt")), "loading": "lazy"}
 
     for a in root.find_all("a"):
         href = urllib.parse.urljoin(base, (a.get("href") or "").strip())
         if (not href.startswith(("https://", "http://")) or AFFILIATE_LINK.search(href)
-                or ASIDE_LINK.fullmatch(a.get_text())):
+                or "sponsored" in (a.get("rel") or []) or ASIDE_LINK.fullmatch(a.get_text())):
             a.unwrap()
             continue
         local = local_link(href)
-        a.attrs = {"href": local} if local else {"href": href, "target": "_blank", "rel": "noopener noreferrer"}
+        a.attrs = ({"href": local} if local else
+                   {"href": safe_url(href), "target": "_blank", "rel": "noopener noreferrer"})
 
     for el in root.find_all(True):
         if el.decomposed or el.name in ("a", "img"):
@@ -253,6 +259,21 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
         if text != piece:
             piece.replace_with(text)
 
+    for el in root.find_all("p"):
+        if re.fullmatch(r"[*•·~\s]{3,}", el.get_text()) and not el.find("img"):
+            el.replace_with(soup.new_tag("hr"))  # "* * *" section breaks become a divider
+            continue
+        # WordPress blogs lay photos out as <p><img><br><i>caption</i></p>; make those real captions
+        images = el.find_all("img")
+        caption = el.get_text(" ", strip=True)
+        if len(images) == 1 and len(caption) <= 200 and not el.find("a"):
+            figure = soup.new_tag("figure")
+            figure.append(images[0].extract())
+            if caption:
+                figcaption = soup.new_tag("figcaption")
+                figcaption.string = caption
+                figure.append(figcaption)
+            el.replace_with(figure)
     for el in root.find_all(["p", "li", "h2", "h3"]):
         text = el.get_text(" ", strip=True)
         if JUNK_TEXT.match(text) or (junk_text and junk_text.search(text)):
@@ -379,6 +400,7 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
 .body blockquote{margin:1.2em 0;padding:2px 0 2px 14px;border-left:3px solid var(--line);color:var(--muted)}
 .body ul,.body ol{padding-left:1.3em}
 .body li{margin-bottom:.4em}
+.body hr{border:0;border-top:1px solid var(--line);margin:1.8em 30%}
 .body table{border-collapse:collapse;display:block;overflow-x:auto;font-size:15px;margin:1em 0}
 .body td,.body th{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}
 .update{border-left:2px solid var(--accent);padding:0 0 2px 14px;margin:0 0 24px}
@@ -448,6 +470,7 @@ def page_html(site, title, content, back=False, right="", show_search=True):
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
 <title>{esc(title)}</title>
 <style>:root{{--accent:{accent};--accent-dark:color-mix(in srgb,{accent} 55%,#fff)}}{CSS}</style>
+<script>addEventListener('error',function(e){{if(e.target.tagName==='IMG')e.target.style.display='none'}},true)</script>
 </head><body>
 <div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a><span class="spacer"></span>{tools}</div>
 <main>{content}</main>
@@ -512,7 +535,7 @@ def render_article(site, a):
         parts.append(f'<div class="meta">{esc(meta)}</div>')
     if a.get("image"):
         caption = f'<figcaption>{esc(a["caption"])}</figcaption>' if a.get("caption") else ""
-        parts.append(f'<figure class="hero"><img src="{esc(a["image"])}" alt="">{caption}</figure>')
+        parts.append(f'<figure class="hero"><img src="{esc(safe_url(a["image"]))}" alt="">{caption}</figure>')
     parts.append(f'<div class="body">{a["body"]}</div>')
     parts.append(f'<a class="orig" href="{esc(a["source"])}" target="_blank" rel="noopener noreferrer">'
                  f'Open original on {esc(site.name)} ↗</a>')

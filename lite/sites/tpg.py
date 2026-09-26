@@ -52,6 +52,11 @@ class PointsGuy(Site):
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
         segments = [s for s in parts.path.split("/") if s]
+        # Articles have multi-word slugs. One-word slugs are topic hubs (/cruise/norwegian/), and short
+        # /credit-cards/ slugs are card product or category pages (/credit-cards/capital-one-venture/).
+        slug = segments[-1] if segments else ""
+        if "-" not in slug or (segments[0] == "credit-cards" and slug.count("-") < 3):
+            return None
         if (parts.netloc in ("thepointsguy.com", "www.thepointsguy.com") and ARTICLE_PATH.fullmatch(parts.path)
                 and len(segments) >= 2 and segments[0] not in NOT_ARTICLE and len(segments[-1]) >= 6
                 and not parts.path.startswith(NOT_ARTICLE_PREFIXES)):

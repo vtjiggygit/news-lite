@@ -88,7 +88,7 @@ PLACEHOLDER_IMG = re.compile(r"47529300|/photo/\d+\.cms$|^data:")
 JUNK_PARAGRAPH = re.compile(
     r"^(?:join conversation|share your thoughts in the comments|be respectful\b|you can also check\b"
     r"|also check\b|also read\b|read also\b|stay updated with\b|get the latest\b|download the toi app"
-    r"|follow us\b"
+    r"|follow us\b|read more\b|click here\b"
     r"|(?:id@\S*\s*)?caption not available)", re.I)  # fallback text of Instagram embeds that never load
 PROMO_LINK = re.compile(r"sng\.link|app\.link|[?&](?:amp;)?utm_", re.I)
 SITE_LINK = re.compile(r"^(?:/toi/read/|https?://[^/]*indiatimes\.com)")

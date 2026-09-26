@@ -16,7 +16,8 @@ CATEGORIES = {"news", "reviews", "guides", "insights", "deals", "community-stori
 NOT_POSTS = {"best-credit-cards", "category", "tag", "author", "page", "about-one-mile-at-a-time", "community",
              "wp-content", "wp-json", "feed", "contact", "advertiser-disclosure", "privacy-policy", "search"}
 # Credit-card offer boxes, "apply now" buttons, newsletter and disclosure blocks inside posts.
-BODY_DROP = ["[class*=card-offer]", "[class*=cc-]", "[class*=credit-card]", "[class*=offer-box]",
+BODY_DROP = ["[class*=single-card]", "[class*=btn-apply]", "[class*=term-and-conditions]",
+             "[class*=card-offer]", "[class*=cc-]", "[class*=credit-card]", "[class*=offer-box]",
              "[class*=product]", ".wp-block-buttons", "[class*=cta]", "[class*=email]", "[class*=optin]"]
 # Card-fee placeholders the live site fills in with JavaScript: ":AnnualFeeHiltonAspire:"
 PLACEHOLDER = re.compile(r":[A-Z][A-Za-z0-9]{3,}:")

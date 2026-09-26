@@ -13,7 +13,7 @@ ARTICLE_PATH = re.compile(r"(?:/[a-z0-9-]+){1,3}/[a-z0-9-]{10,}/?")
 NOT_ARTICLE = {"deals", "videos", "pictures", "profiles", "topics", "tags", "newsletters", "about", "sitemaps",
                "gift-guide", "coupons"}
 # Inside article bodies: product/price boxes, "shop" buttons, video players, author promos.
-BODY_DROP = [".zd-related-stories", "[class*=product]", "[class*=pricing]", "[class*=price-]", "[class*=shop]",
+BODY_DROP = [".zd-related-stories", "[class*=AuthorBio]", "[class*=author-bio]", "[class*=product]", "[class*=pricing]", "[class*=price-]", "[class*=shop]",
              "[class*=video]", "[class*=author-card]", "[class*=listicle-]", "[class*=cta]", ".wp-block-buttons",
              "[class*=jump-link]", "[class*=table-of-contents]"]
 JUNK = re.compile(r"(?i)^(?:watch this|read more|see also|also read|don't miss|more from cnet|"

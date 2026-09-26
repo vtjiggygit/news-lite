@@ -1,61 +1,55 @@
 # News Lite
 
-Ad-free, clutter-free mobile readers for four news sites, in the same style as TOI Lite:
+One ad-free, clutter-free mobile news site for several outlets, live at **https://news.vtjiggy.duckdns.org**.
+The landing page lists the outlets; each one lives under its own path:
 
-| Reader | Source | Planned address | Port | Recommendations shown under articles |
-|---|---|---|---|---|
-| News Lite | news.com → CNET News | news.vtjiggy.duckdns.org | 5101 | CNET's "Related Stories" box (when the article has one) |
-| OMAAT Lite | onemileatatime.com | omat.vtjiggy.duckdns.org | 5102 | none — OMAAT doesn't show recommendations under posts |
-| TPG Lite | thepointsguy.com | tpg.vtjiggy.duckdns.org | 5103 | TPG's related stories, else the article tiles it recommends |
-| Guardian Lite | theguardian.com/us | guardian.vtjiggy.duckdns.org | 5104 | "More on this story" / "Related stories" |
+| Outlet | Path | Source | Recommendations shown under articles |
+|---|---|---|---|
+| Times of India | `/toi/` | timesofindia.indiatimes.com/us | TOI's "More from…" / "Featured In…" lists; has search |
+| The Guardian | `/guardian/` | theguardian.com/us | "More on this story" / "Related stories" |
+| CNET | `/cnet/` | news.com (redirects to CNET News) | CNET's "Related Stories" box, when the article has one |
+| The Points Guy | `/tpg/` | thepointsguy.com | TPG's related stories, else the article tiles it recommends |
+| One Mile at a Time | `/omaat/` | onemileatatime.com | none — OMAAT doesn't show recommendations under posts |
 
 AP News isn't included: apnews.com answers every automated request with a Cloudflare bot challenge.
 
-Left out everywhere: ads, trackers, share/comment widgets, newsletter and app promos, video embeds,
-galleries, credit-card offer widgets, affiliate/"shop" links, sponsored and partner posts, and
-affiliate product pages (CNET "best X" roundups and deals, OMAAT/TPG credit-card reviews, Guardian's The Filter).
+Left out everywhere: ads, trackers, share/comment widgets, newsletter and app promos, polls, video
+embeds, galleries, credit-card offer widgets, affiliate/"shop" links and asides, sponsored and partner
+posts, paywalled TOI+ stories, and affiliate product pages (CNET "best X" roundups and deals, OMAAT/TPG
+credit-card reviews, the Guardian's The Filter).
 
 ## How it works
 
-- `lite/core.py` — fetching (with a per-site cap of 60 requests/minute to the source), caching,
-  the HTML cleaner, the page layout, the PIN lock and the HTTP server.
-- `lite/sites/*.py` — one module per source: its front page, its articles and its recommendations.
-  - CNET: server-rendered WordPress pages (`div.entry-content`, `.zd-related-stories`).
-  - OMAAT: the WordPress REST API (`/wp-json/wp/v2/posts`).
-  - TPG: the Next.js data each page embeds; article bodies are Mobiledoc.
+- `lite/core.py` — fetching (each outlet may make at most 60 requests/minute to its source), caching,
+  the HTML cleaner, the page layout, the landing page, the PIN lock and the HTTP server.
+- `lite/sites/*.py` — one module per outlet: its front page, its articles, its recommendations and
+  (TOI) search.
+  - TOI: the JSON its pages embed (`window.App`), plus a TOI-specific body parser (port of TOI Lite).
   - Guardian: the JSON versions of its pages (`<url>.json?dcr=true`) and its onward-content API.
+  - CNET: server-rendered WordPress pages (`div.entry-content`, `.zd-related-stories`).
+  - TPG: the Next.js data each page embeds; article bodies are Mobiledoc.
+  - OMAAT: the WordPress REST API (`/wp-json/wp/v2/posts`).
 
-## Run
+## Run locally
 
 ```
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python server.py            # all four on 127.0.0.1:5101-5104
-.venv\Scripts\python server.py guardian   # just one
+.venv\Scripts\python server.py
 ```
 
-`NEWS_LITE_HOST` sets the bind address and `NEWS_LITE_PORT_BASE` the port base (ports are base+1..4).
+`NEWS_LITE_HOST` (default 127.0.0.1) and `NEWS_LITE_PORT` (default 5101) set where it listens.
 
-### PIN
+## PIN
 
-Same PIN lock as TOI Lite: every page asks for it until the device has entered it once (then a signed,
-HttpOnly cookie remembers the device for 400 days). The PIN lives in `settings.local.json` (not in git):
-`{"pin": "...", "cookie_key": "<generated>"}`. Changing it signs every device out.
+Every page asks for a PIN until the device has entered it once; a signed, HttpOnly (and, behind HTTPS,
+Secure) cookie then remembers the device for 400 days — one PIN entry covers all outlets. The PIN lives
+in `settings.local.json` (not in git): `{"pin": "...", "cookie_key": "<generated>"}`. Changing it signs
+every device out. Five wrong tries from one address lock it out for 15 minutes.
 
-## Deploying (not done yet)
+## Deployment on this PC
 
-1. Register the supervisor like TOI Lite's:
-   `start_news_lite.ps1` starts `server.py` on 127.0.0.1:5101-5104 if nothing is listening on 5101;
-   run it from a `NewsLite-App` scheduled task every 5 minutes.
-2. Add to `C:\Users\vtjig\iptv\Caddyfile` (then `caddy reload`):
-
-```
-news.vtjiggy.duckdns.org {
-	header Strict-Transport-Security "max-age=31536000"
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:5101
-}
-omat.vtjiggy.duckdns.org { ... reverse_proxy 127.0.0.1:5102 }
-tpg.vtjiggy.duckdns.org { ... reverse_proxy 127.0.0.1:5103 }
-guardian.vtjiggy.duckdns.org { ... reverse_proxy 127.0.0.1:5104 }
-```
+- `start_news_lite.ps1` starts `server.py` on 127.0.0.1:5101 if nothing is listening there; the
+  `NewsLite-App` scheduled task runs it every 5 minutes, so it comes back after a crash or reboot.
+- The `news.vtjiggy.duckdns.org` block in `C:\Users\vtjig\iptv\Caddyfile` provides HTTPS and proxies to it.
+- To pick up code changes: stop the process listening on 5101, then `Start-ScheduledTask NewsLite-App`.
