@@ -42,18 +42,20 @@ def is_sponsored(tile):
 
 class PointsGuy(Site):
     key = "tpg"
+    slug = "tpg"
+    tagline = "Points, miles and travel deals"
     name = "The Points Guy"
     brand = "TPG"
     accent = "#1a56c4"
     origin = ORIGIN
 
-    def local_link(self, url):
+    def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
         segments = [s for s in parts.path.split("/") if s]
         if (parts.netloc in ("thepointsguy.com", "www.thepointsguy.com") and ARTICLE_PATH.fullmatch(parts.path)
                 and len(segments) >= 2 and segments[0] not in NOT_ARTICLE and len(segments[-1]) >= 6
                 and not parts.path.startswith(NOT_ARTICLE_PREFIXES)):
-            return "/read" + parts.path
+            return parts.path
         return None
 
     def tile_story(self, tile, kicker_from_category=True):
@@ -118,7 +120,7 @@ class PointsGuy(Site):
             stories = []
             for item in items:
                 st = self.tile_story(item, kicker_from_category=False)
-                if st and st["link"] != "/read" + path and len(stories) < RELATED_LIMIT:
+                if st and st["link"] != self.local_link(ORIGIN + path) and len(stories) < RELATED_LIMIT:
                     stories.append(st)
             if stories:
                 return [(heading, stories)]

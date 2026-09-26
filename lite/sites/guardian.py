@@ -20,16 +20,18 @@ RELATED_LIMIT = 8
 
 class Guardian(Site):
     key = "guardian"
+    slug = "guardian"
+    tagline = "US edition"
     name = "The Guardian"
     brand = "Guardian"
     accent = "#052962"
     origin = ORIGIN
 
-    def local_link(self, url):
+    def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
         if (parts.netloc in ("www.theguardian.com", "theguardian.com") and ARTICLE_PATH.fullmatch(parts.path)
                 and not NOT_ARTICLE.search(parts.path + "/")):
-            return "/read" + parts.path
+            return parts.path
         return None
 
     # -- front page
@@ -156,7 +158,7 @@ class Guardian(Site):
         stories = []
         for trail in onward.get("trails") or []:
             link = self.local_link(trail.get("url"))
-            if not link or link == "/read" + path or len(stories) >= RELATED_LIMIT:
+            if not link or link == self.local_link(ORIGIN + path) or len(stories) >= RELATED_LIMIT:
                 continue
             images = trail.get("carouselImages") or {}
             stories.append(story(trail.get("headline") or trail.get("linkText"), link,

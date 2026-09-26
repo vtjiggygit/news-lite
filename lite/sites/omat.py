@@ -38,12 +38,14 @@ def featured(post, size="medium_large"):
 
 class Omat(Site):
     key = "omat"
+    slug = "omaat"
+    tagline = "Airline, hotel and points news from Ben Schlappig"
     name = "One Mile at a Time"
     brand = "OMAAT"
     accent = "#0b6fb8"
     origin = ORIGIN
 
-    def local_link(self, url):
+    def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
         segments = [s for s in parts.path.split("/") if s]
         if parts.netloc not in ("onemileatatime.com", "www.onemileatatime.com") or not re.fullmatch(
@@ -51,7 +53,7 @@ class Omat(Site):
             return None
         is_post = ((len(segments) == 2 and segments[0] in CATEGORIES)
                    or (len(segments) == 1 and segments[0] not in CATEGORIES | NOT_POSTS))
-        return "/read" + parts.path if is_post and len(segments[-1]) >= 4 else None
+        return parts.path if is_post and len(segments[-1]) >= 4 else None
 
     def front(self):
         posts = self.fetcher.json(f"{API}?per_page=30&_embed=wp:featuredmedia")

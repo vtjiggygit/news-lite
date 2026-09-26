@@ -1,8 +1,9 @@
-"""The readers, in port order: news (CNET), omat, tpg, guardian."""
+"""The outlets, in the order the landing page lists them."""
 
 from lite.sites.cnet import Cnet
 from lite.sites.guardian import Guardian
 from lite.sites.omat import Omat
+from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
 
-SITES = [Cnet, Omat, PointsGuy, Guardian]
+SITES = [TimesOfIndia, Guardian, Cnet, PointsGuy, Omat]

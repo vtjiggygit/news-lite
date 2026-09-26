@@ -270,28 +270,44 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
 # --------------------------------------------------------------------------- the Site interface
 
 class Site:
-    """One source site. Subclasses fill in the class attributes and the three methods."""
+    """One source site. Subclasses fill in the class attributes, front(), article() and read_path().
+
+    Every outlet lives under its own path prefix on the one News Lite host: /<slug>/ is its front page,
+    /<slug>/read/<source path> an article and, for sites with a search() method, /<slug>/search.
+    """
     key = ""            # short id: "guardian"
+    slug = ""           # URL prefix: "guardian"
     name = ""           # the source's name: "The Guardian"
     brand = ""          # our top-bar name: "Guardian" (shown as "Guardian Lite")
+    tagline = ""        # one line for the landing page
     accent = "#c1121f"  # accent colour (light mode); dark mode gets a lighter mix
     origin = ""         # "https://www.theguardian.com"
+    search = None       # optional: search(query, page) -> {"stories": [story], "more": bool}
 
     def __init__(self):
         self.fetcher = Fetcher()
+
+    @property
+    def home(self):
+        return f"/{self.slug}/"
 
     def front(self):
         """{"sections": [(name, [story])]} for the front page."""
         raise NotImplementedError
 
     def article(self, path):
-        """{"title","dek","byline","published","image","caption","body","source","kicker","live","related"}
+        """{"title","dek","byline","published","image","caption","body","source","kicker","related"}
         where related is [(heading, [story])]. Raise NotAnArticle for pages that can't be shown."""
         raise NotImplementedError
 
-    def local_link(self, url):
-        """Our /read/ path for a URL on this site that the reader can show, else None."""
+    def read_path(self, url):
+        """The source-site path of a URL the reader can show (an article on this site), else None."""
         raise NotImplementedError
+
+    def local_link(self, url):
+        """Our link for a URL on this site that the reader can show, else None."""
+        path = self.read_path(url)
+        return f"/{self.slug}/read{path}" if path else None
 
 
 # --------------------------------------------------------------------------- pages
@@ -311,6 +327,22 @@ a{color:inherit;text-decoration:none}
 .back{color:var(--accent);font-weight:600;font-size:16px;padding:8px 8px 8px 0}
 .spacer{flex:1}
 .updated{color:var(--muted);font-size:13px;white-space:nowrap}
+.icon{display:flex;padding:8px;margin:0 -6px;color:var(--fg)}
+.bar .icon:last-child{margin-right:-8px}
+h1.hub{font-size:22px;margin:22px 0 14px}
+.outlets{display:grid;gap:12px}
+.outlet{display:flex;flex-direction:column;gap:2px;padding:16px 18px;border-radius:12px;background:var(--card);
+  border-left:6px solid var(--c)}
+.outlet .o-name{font-size:19px;font-weight:700}
+.outlet .o-tag{color:var(--muted);font-size:14px}
+.search{display:flex;gap:8px;margin:16px 0 6px}
+.search input{flex:1;min-width:0;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);
+  border-radius:8px;background:var(--card);color:var(--fg);-webkit-appearance:none;appearance:none}
+.search input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.search button{font:inherit;font-size:16px;font-weight:600;padding:0 16px;border:0;border-radius:8px;
+  background:var(--accent);color:#fff}
+.more{display:block;margin:18px 0 0;padding:13px;text-align:center;border-radius:8px;background:var(--card);
+  font-weight:600;font-size:15px}
 main{max-width:720px;margin:0 auto;padding:0 16px 48px;overflow-wrap:break-word}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;margin:0 -16px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
@@ -367,28 +399,46 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
 """
 
 # Go back in history (restoring the list's scroll position) when we came from this site; otherwise the
-# link's href="/" opens the front page. Note `URL` inside an inline handler means document.URL.
+# link's href opens the outlet's front page. Note `URL` inside an inline handler means document.URL.
 BACK_JS = ("if(document.referrer.indexOf(location.origin+'/')===0&&history.length>1)"
            "{history.back();return false}")
 
 # Section chips jump without adding history entries, and a tab resumed after 30+ minutes reloads.
-# When the browser reloads the list instead of restoring it, the rest puts the reader back in place.
+# When the browser reloads the list instead of restoring it, the rest puts the reader back in place
+# (remembered per page, so each outlet keeps its own position).
 HOME_JS = """<script>
 document.querySelectorAll('.chips a').forEach(function(a){a.addEventListener('click',function(e){
 var s=document.getElementById(a.hash.slice(1));if(!s)return;e.preventDefault();s.scrollIntoView();
 history.replaceState(null,'',a.hash)})});
 var loadedAt=Date.now();
 addEventListener('pageshow',function(e){if(e.persisted&&Date.now()-loadedAt>18e5)location.reload()});
-(function(){var k='lite-scroll',n=performance.getEntriesByType('navigation')[0];
+(function(){var k='lite-scroll:'+location.pathname,n=performance.getEntriesByType('navigation')[0];
 addEventListener('pagehide',function(){sessionStorage.setItem(k,String(scrollY))});
 if(n&&n.type==='back_forward'){var y=+sessionStorage.getItem(k);
 if(y){history.scrollRestoration='manual';scrollTo(0,y);addEventListener('load',function(){scrollTo(0,y)})}}})();
 </script>"""
 
+SEARCH_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
+               'stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>')
+OUTLETS_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
+                'stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>'
+                '<rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>'
+                '<rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>')
+HUB_ACCENT = "#2f3b52"
 
-def page_html(site, title, content, back=False, right=""):
+
+def page_html(site, title, content, back=False, right="", show_search=True):
+    """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages)."""
     esc = html.escape
-    back_link = f'<a class="back" href="/" onclick="{BACK_JS}">‹ Back</a>' if back else ""
+    accent = site.accent if site else HUB_ACCENT
+    home = site.home if site else "/"
+    back_link = f'<a class="back" href="{home}" onclick="{BACK_JS}">‹ Back</a>' if back else ""
+    brand = f"{esc(site.brand)} <b>Lite</b>" if site else "News <b>Lite</b>"
+    tools = right
+    if site and site.search and show_search:
+        tools += f'<a class="icon" href="{home}search" aria-label="Search {esc(site.name)}">{SEARCH_ICON}</a>'
+    if site:
+        tools += f'<a class="icon" href="/" aria-label="All news outlets">{OUTLETS_ICON}</a>'
     return f"""<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -397,9 +447,9 @@ def page_html(site, title, content, back=False, right=""):
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
 <title>{esc(title)}</title>
-<style>:root{{--accent:{site.accent};--accent-dark:color-mix(in srgb,{site.accent} 55%,#fff)}}{CSS}</style>
+<style>:root{{--accent:{accent};--accent-dark:color-mix(in srgb,{accent} 55%,#fff)}}{CSS}</style>
 </head><body>
-<div class="bar">{back_link}<a class="brand" href="/">{esc(site.brand)} <b>Lite</b></a><span class="spacer"></span>{right}</div>
+<div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a><span class="spacer"></span>{tools}</div>
 <main>{content}</main>
 </body></html>"""
 
@@ -408,13 +458,22 @@ def anchor(name):
     return "s-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def story_row(st):
+def story_row(st, note_date="%b %d"):
     esc = html.escape
     live = '<span class="live">LIVE</span>' if st["live"] else ""
-    note = " · ".join(x for x in (st.get("kicker"), format_time(st.get("published"), "%b %d")) if x)
+    note = " · ".join(x for x in (st.get("kicker"), format_time(st.get("published"), note_date)) if x)
     note = f"<small>{esc(note)}</small>" if note else ""
     img = f'<img src="{esc(st["image"])}" alt="" loading="lazy">' if st["image"] else ""
     return f'<a class="story" href="{esc(st["link"])}"><span class="t">{live}{esc(st["title"])}{note}</span>{img}</a>'
+
+
+def render_landing(sites):
+    esc = html.escape
+    cards = "".join(
+        f'<a class="outlet" href="{s.home}" style="--c:{s.accent}">'
+        f'<span class="o-name">{esc(s.name)}</span><span class="o-tag">{esc(s.tagline)}</span></a>'
+        for s in sites)
+    return page_html(None, "News Lite", f'<h1 class="hub">Choose a news source</h1><nav class="outlets">{cards}</nav>')
 
 
 def render_front(site, front, fetched):
@@ -464,18 +523,35 @@ def render_article(site, a):
     return page_html(site, a["title"], "".join(parts), back=True)
 
 
+def render_search(site, query, page=1, results=None):
+    esc = html.escape
+    autofocus = "" if query else " autofocus"
+    parts = [f'<form class="search" action="{site.home}search" method="get" role="search">'
+             f'<input type="search" name="q" value="{esc(query)}" placeholder="Search {esc(site.name)}"'
+             f' aria-label="Search {esc(site.name)}" enterkeyhint="search" autocomplete="off"{autofocus}>'
+             f'<button type="submit">Search</button></form>']
+    if results is not None:
+        if not results["stories"]:
+            parts.append(f'<p class="err">No {"more " if page > 1 else ""}stories found for “{esc(query)}”.</p>')
+        parts.extend(story_row(st, "%b %d, %Y") for st in results["stories"])
+        if results["more"]:
+            more = f"{site.home}search?" + urllib.parse.urlencode({"q": query, "page": page + 1})
+            parts.append(f'<a class="more" href="{esc(more)}">More results ›</a>')
+    return page_html(site, f"{query} · Search" if query else "Search", "".join(parts), back=True, show_search=False)
+
+
 def render_error(site, message, original=None):
     link = (f'<p><a class="orig" href="{html.escape(original)}" target="_blank" rel="noopener noreferrer">'
             f'Try the original page ↗</a></p>') if original else ""
-    return page_html(site, f"{site.brand} Lite", f'<div class="err"><p>{html.escape(message)}</p>{link}</div>',
-                     back=True)
+    title = f"{site.brand} Lite" if site else "News Lite"
+    return page_html(site, title, f'<div class="err"><p>{html.escape(message)}</p>{link}</div>', back=True)
 
 
-def render_pin(site, next_path, message=""):
+def render_pin(next_path, message=""):
     esc = html.escape
     note = (f'<p class="bad">{esc(message)}</p>' if message
             else "<p>Enter it once and this device will remember it.</p>")
-    return page_html(site, f"{site.brand} Lite", (
+    return page_html(None, "News Lite", (
         f'<form class="lock" method="post" action="/unlock"><h1>Enter PIN</h1>{note}'
         f'<input type="hidden" name="next" value="{esc(next_path)}">'
         f'<input class="pin" type="password" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="12"'
@@ -547,8 +623,13 @@ def safe_next(target):
 
 # --------------------------------------------------------------------------- server
 
-def make_handler(site):
-    cache = Cache()
+LIVE_PATH = re.compile(r"/live(?:blog)?/|/live-")
+
+
+def make_handler(sites):
+    """One handler for the whole hub: "/" lists the outlets, "/<slug>/..." belongs to that outlet."""
+    by_slug = {site.slug: site for site in sites}
+    caches = {site.slug: Cache() for site in sites}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "NewsLite/1.0"
@@ -575,69 +656,90 @@ def make_handler(site):
 
         def do_POST(self):
             if urllib.parse.urlsplit(self.path).path != "/unlock":
-                return self.send_html(render_error(site, "Page not found."), 404)
+                return self.send_html(render_error(None, "Page not found."), 404)
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
             if not 0 <= length <= 4096:
-                return self.send_html(render_error(site, "Bad request."), 400)
+                return self.send_html(render_error(None, "Bad request."), 400)
             form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
             next_path = safe_next(form.get("next", ["/"])[0])
             client = self.client_ip()
             if pin_locked_out(client):
-                return self.send_html(render_pin(site, next_path, "Too many wrong PINs. Try again in 15 minutes."),
-                                      429)
+                return self.send_html(render_pin(next_path, "Too many wrong PINs. Try again in 15 minutes."), 429)
             entered = form.get("pin", [""])[0].strip()
             if PIN and hmac.compare_digest(entered.encode(), PIN.encode()):
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                self.send_response(303)
-                self.send_header("Location", next_path)
-                self.send_header("Set-Cookie", f"{AUTH_COOKIE}={AUTH_TOKEN}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
-                                               f"Path=/; HttpOnly; SameSite=Lax{secure}")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
+                return self.send_body(b"", "text/plain", 303, extra_headers={
+                    "Location": next_path,
+                    "Set-Cookie": f"{AUTH_COOKIE}={AUTH_TOKEN}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
+                                  f"Path=/; HttpOnly; SameSite=Lax{secure}"})
             record_pin_failure(client)
             self.log_error("wrong PIN from %s", client)
-            self.send_html(render_pin(site, next_path, "Wrong PIN. Try again."), 401)
+            self.send_html(render_pin(next_path, "Wrong PIN. Try again."), 401)
 
         def do_HEAD(self):
             self.head_only = True
             self.do_GET()
 
         def do_GET(self):
-            path = urllib.parse.urlsplit(self.path).path
-            if path not in ("/robots.txt", "/favicon.ico") and not self.is_unlocked():
-                return self.send_html(render_pin(site, safe_next(self.path)), 401)
-            if path == "/":
-                return self.respond(lambda: self.front_page(), 60, "Couldn't load the front page. Pull to refresh.")
-            if path.startswith("/read/"):
-                source_path = path[len("/read"):]
-                original = site.origin + source_path
-                if not site.local_link(original):
-                    return self.send_html(render_error(site, "That link isn't supported.", original), 404)
-                live_hint = "/live/" in source_path or "live-" in source_path
-                return self.respond(
-                    lambda: render_article(site, cache.get("a:" + source_path, LIVE_TTL if live_hint else ARTICLE_TTL,
-                                                           lambda: site.article(source_path))),
-                    30 if live_hint else 600, "Couldn't load this article.", original)
-            if path == "/unlock":
-                return self.send_body(b"", "text/plain", 303, extra_headers={"Location": "/"})
+            url = urllib.parse.urlsplit(self.path)
+            path = url.path
             if path == "/robots.txt":
                 return self.send_body(b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8", max_age=86400)
             if path == "/favicon.ico":
                 return self.send_body(b"", "image/x-icon", 204, max_age=86400)
+            if not self.is_unlocked():
+                return self.send_html(render_pin(safe_next(self.path)), 401)
+            if path == "/":
+                return self.send_html(render_landing(sites), max_age=300)
+            if path == "/unlock":
+                return self.redirect("/")
+
+            slug, _, rest = path.lstrip("/").partition("/")
+            site = by_slug.get(slug)
+            if site is None:
+                return self.send_html(render_error(None, "Page not found."), 404)
+            if path == f"/{slug}":
+                return self.redirect(site.home)
+            cache = caches[slug]
+            rest = "/" + rest
+            if rest == "/":
+                return self.respond(site, lambda: self.front_page(site, cache), 60,
+                                    "Couldn't load the front page. Pull to refresh.")
+            if rest.startswith("/read/"):
+                source_path = rest[len("/read"):]
+                original = site.origin + source_path
+                if not site.read_path(original):
+                    return self.send_html(render_error(site, "That link isn't supported.", original), 404)
+                live = bool(LIVE_PATH.search(source_path))
+                return self.respond(
+                    site, lambda: render_article(site, cache.get("a:" + source_path, LIVE_TTL if live else ARTICLE_TTL,
+                                                                 lambda: site.article(source_path))),
+                    30 if live else 600, "Couldn't load this article.", original)
+            if rest == "/search" and site.search:
+                return self.search_page(site, cache, urllib.parse.parse_qs(url.query))
             self.send_html(render_error(site, "Page not found."), 404)
 
-        def front_page(self):
-            def load():
-                return {"front": site.front(), "fetched": time.time()}
-            data = cache.get("front", FRONT_TTL, load)
+        def front_page(self, site, cache):
+            data = cache.get("front", FRONT_TTL, lambda: {"front": site.front(), "fetched": time.time()})
             return render_front(site, data["front"], data["fetched"])
 
-        def respond(self, build, max_age, error, original=None):
+        def search_page(self, site, cache, params):
+            # "/" would change the meaning of search paths like TOI's /topic/<query>, so it's a word break
+            query = " ".join(params.get("q", [""])[0].replace("/", " ").split())[:80]
+            try:
+                page = min(max(int(params.get("page", ["1"])[0]), 1), 50)
+            except ValueError:
+                page = 1
+            if not query:
+                return self.send_html(render_search(site, ""))
+            self.respond(site, lambda: render_search(site, query, page, cache.get(
+                f"s:{page}:{query.lower()}", FRONT_TTL, lambda: site.search(query, page))),
+                300, "Search isn't working right now. Try again in a moment.")
+
+        def respond(self, site, build, max_age, error, original=None):
             try:
                 body = build()
             except UpstreamBusy:
@@ -654,6 +756,9 @@ def make_handler(site):
                 return self.send_html(render_error(site, error, original), 502)
             self.send_html(body, max_age=max_age)
 
+        def redirect(self, location):
+            self.send_body(b"", "text/plain", 303, extra_headers={"Location": location})
+
         def send_html(self, body, status=200, max_age=0):
             self.send_body(body.encode("utf-8"), "text/html; charset=utf-8", status, max_age)
 
@@ -664,8 +769,8 @@ def make_handler(site):
             for name, value in (extra_headers or {}).items():
                 self.send_header(name, value)
             # A short private cache lets the browser restore the list (and scroll position) instantly on Back;
-            # the PIN page is never stored, so unlocking always shows the real page.
-            self.send_header("Cache-Control", "no-store" if status in (401, 429) else
+            # the PIN page and redirects are never stored, so unlocking always shows the real page.
+            self.send_header("Cache-Control", "no-store" if status in (303, 401, 429) else
                              f"private, max-age={max_age}" if max_age else "no-cache")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; "
@@ -682,20 +787,15 @@ def make_handler(site):
     return Handler
 
 
-def serve(sites_with_ports, host):
-    """Run one HTTP server per site, each on its own port, until interrupted."""
+def serve(sites, host, port):
+    """Run the hub (landing page plus every outlet under /<slug>/) until interrupted."""
     if sys.stderr is None:  # pythonw with nowhere to write
         sys.stderr = open(os.devnull, "w")
-    servers = []
-    for site, port in sites_with_ports:
-        server = ThreadingHTTPServer((host, port), make_handler(site))
-        server.daemon_threads = True
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        servers.append(server)
-        print(f"{site.brand} Lite ({site.name}) on http://{host}:{port}/ (PIN lock {'on' if PIN else 'OFF'})",
-              flush=True)
+    server = ThreadingHTTPServer((host, port), make_handler(sites))
+    server.daemon_threads = True
+    print(f"News Lite on http://{host}:{port}/ with {', '.join('/' + s.slug + '/' for s in sites)} "
+          f"(PIN lock {'on' if PIN else 'OFF'})", flush=True)
     try:
-        while True:
-            time.sleep(3600)
+        server.serve_forever()
     except KeyboardInterrupt:
         pass

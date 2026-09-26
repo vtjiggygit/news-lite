@@ -37,17 +37,19 @@ def card_image(card):
 
 class Cnet(Site):
     key = "news"
+    slug = "cnet"
     name = "CNET"
-    brand = "News"
+    brand = "CNET"
+    tagline = "Tech news (news.com)"
     accent = "#c8102e"
     origin = ORIGIN
 
-    def local_link(self, url):
+    def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
         segments = [s for s in parts.path.split("/") if s]
         if (parts.netloc in ("www.cnet.com", "cnet.com") and ARTICLE_PATH.fullmatch(parts.path)
                 and segments[0] not in NOT_ARTICLE and not slug_is_roundup(parts.path)):
-            return "/read" + parts.path
+            return parts.path
         return None
 
     # -- front page
@@ -115,7 +117,7 @@ class Cnet(Site):
         box = soup.select_one(".zd-related-stories")
         if not box:
             return []
-        stories, seen = [], {"/read" + path}
+        stories, seen = [], {self.local_link(ORIGIN + path)}
         for a in box.select("a[href]"):
             link = self.local_link(a.get("href"))
             title = a.get_text(" ", strip=True)
