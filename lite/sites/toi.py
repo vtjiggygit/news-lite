@@ -29,6 +29,9 @@ PAYWALLED_PATH = re.compile(r"^/toi-plus/")
 # viral carousels, galleries) are left out on purpose.
 RELATED_TITLE = re.compile(r"(?:More from|Featured [Ii]n) [A-Za-z][\w &'.-]{1,40}")
 RELATED_PER_BLOCK = 8
+# Comment-section prompts TOI appends to a story's last paragraph; the reader has no comments.
+ENGAGEMENT_PROMPT = re.compile(r"\s*What do you think (?:of|about) (?:this|the) (?:story|news|article)\?"
+                               r"(?:\s*Share your (?:thoughts|views)[^<.?!]*[.?!])?", re.I)
 
 
 def app_state(page):
@@ -447,7 +450,7 @@ class TimesOfIndia(Site):
             ld = ld_json(page, {"NewsArticle", "Article"})
             extractor = BodyExtractor(self.local_link)
             extractor.feed(page)
-            body = extractor.result()
+            body = ENGAGEMENT_PROMPT.sub("", extractor.result())
             if len(re.sub(r"<[^>]+>", "", body)) < 200:  # layout we don't recognise: fall back to plain text
                 body = text_to_paragraphs(ld.get("articleBody")) or body
 
