@@ -7,9 +7,12 @@ The landing page lists the outlets; each one lives under its own path:
 |---|---|---|---|
 | Times of India | `/toi/` | timesofindia.indiatimes.com/us | TOI's "More from…" / "Featured In…" lists; has search |
 | The Guardian | `/guardian/` | theguardian.com/us | "More on this story" / "Related stories" |
-| CNET | `/cnet/` | news.com (redirects to CNET News) | CNET's "Related Stories" box, when the article has one |
+| CNET | `/cnet/` | news.com (redirects to CNET News) | CNET's "Related Stories" box, when the article has one; "best X" guides and deals pages open in the reader too |
 | The Points Guy | `/tpg/` | thepointsguy.com | TPG's related stories, else the article tiles it recommends |
 | One Mile at a Time | `/omaat/` | onemileatatime.com | none — OMAAT doesn't show recommendations under posts |
+
+Articles have a **Next ›** button and an **Up next** card that follow the outlet's front-page order.
+"Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
 
 AP News isn't included: apnews.com answers every automated request with a Cloudflare bot challenge.
 
