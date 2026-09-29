@@ -8,6 +8,7 @@ The landing page lists the outlets; each one lives under its own path:
 | Times of India | `/toi/` | timesofindia.indiatimes.com/us | TOI's "More from…" / "Featured In…" lists; has search |
 | The Guardian | `/guardian/` | theguardian.com/us | "More on this story" / "Related stories" |
 | CNET | `/cnet/` | news.com (redirects to CNET News) | CNET's "Related Stories" box, when the article has one; "best X" guides and deals pages open in the reader too |
+| XDA Developers | `/xda/` | xda-developers.com | XDA's "Recommended" block |
 | The Points Guy | `/tpg/` | thepointsguy.com | TPG's related stories, else the article tiles it recommends |
 | One Mile at a Time | `/omaat/` | onemileatatime.com | none — OMAAT doesn't show recommendations under posts |
 

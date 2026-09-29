@@ -229,13 +229,16 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
         if any(m and JUNK_CLASS.search(m) for m in marks):
             el.decompose()
 
+    shown = set()  # some sites repeat each photo at several sizes; keep the first copy
     for img in root.find_all("img"):
         src = (img.get("data-src") or img.get("data-lazy-src") or img.get("data-original")
                or srcset_pick(img.get("data-srcset") or img.get("srcset")) or img.get("src") or "")
         src = urllib.parse.urljoin(base, src.strip())
-        if not src.startswith(("https://", "http://")) or re.search(r"\.svg(\?|$)|pixel|spacer|1x1", src):
+        if (not src.startswith(("https://", "http://")) or re.search(r"\.svg(\?|$)|pixel|spacer|1x1", src)
+                or src.split("?")[0] in shown):
             img.decompose()
             continue
+        shown.add(src.split("?")[0])
         img.attrs = {"src": safe_url(src), "alt": plain_text(img.get("alt")), "loading": "lazy"}
 
     for a in root.find_all("a"):
