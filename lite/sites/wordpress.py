@@ -1,0 +1,148 @@
+"""WordPress blogs read through their REST API (/wp-json/wp/v2/posts): the front page is the latest posts
+and an article is looked up by its slug. Recommendations come from Jetpack's related posts when the API
+includes them, else from a block on the article's own page (`related_selector`), else there are none."""
+
+import re
+import urllib.parse
+
+from bs4 import BeautifulSoup
+
+from lite.core import NotAnArticle, Site, clean_html, parse_time, plain_text, srcset_pick, story
+
+# First path segments that are never posts: archives, feeds, site plumbing.
+NOT_POSTS = {"category", "tag", "tags", "author", "page", "wp-content", "wp-json", "wp-admin", "feed", "search",
+             "about", "contact", "privacy-policy", "terms", "advertise", "topics", "topic", "newsletter"}
+# A post's last path segment is a slug of three or more words.
+POST_PATH = re.compile(r"/(?:[a-z0-9-]+/){0,4}[a-z0-9]+(?:-[a-z0-9]+){2,}/?")
+RELATED_LIMIT = 8
+
+
+def featured(post, size="medium_large"):
+    media = ((post.get("_embedded") or {}).get("wp:featuredmedia") or [{}])[0] or {}
+    sizes = (media.get("media_details") or {}).get("sizes") or {}
+    return ((sizes.get(size) or sizes.get("large") or sizes.get("medium") or {}).get("source_url")
+            or media.get("source_url") or post.get("jetpack_featured_media_url") or "")
+
+
+def first_category(post):
+    for group in (post.get("_embedded") or {}).get("wp:term") or []:
+        for term in group or []:
+            if term.get("taxonomy") == "category" and term.get("slug") != "uncategorized":
+                return plain_text(term.get("name"))
+    return ""
+
+
+def post_time(post):
+    return parse_time((post.get("date_gmt") or "") + "Z") if post.get("date_gmt") else None
+
+
+class WordPress(Site):
+    body_drop = ()           # extra CSS selectors to delete from post bodies
+    junk_text = None         # regex for boilerplate paragraphs
+    strip_text = None        # regex for fragments to cut out of running text
+    not_posts = frozenset()  # extra first path segments that aren't posts
+    front_skip = None        # regex for post paths kept off the front page (deals, newsletters)
+    related_selector = None  # CSS selector of the recommendations block on article pages
+    related_heading = "Related"
+    front_count = 30
+
+    @property
+    def api(self):
+        return self.origin + "/wp-json/wp/v2/posts"
+
+    @property
+    def hosts(self):
+        host = urllib.parse.urlsplit(self.origin).netloc
+        return {host, host.removeprefix("www."), "www." + host.removeprefix("www.")}
+
+    def read_path(self, url):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        if parts.netloc not in self.hosts or not POST_PATH.fullmatch(parts.path):
+            return None
+        first = [s for s in parts.path.split("/") if s][0]
+        return None if first in NOT_POSTS or first in self.not_posts else parts.path
+
+    def post_story(self, post, image_size="medium"):
+        link = self.local_link(post.get("link"))
+        if not link:
+            return None
+        st = story((post.get("title") or {}).get("rendered"), link, image=featured(post, image_size),
+                   summary=(post.get("excerpt") or {}).get("rendered"), published=post_time(post),
+                   kicker=first_category(post))
+        st["lead_image"] = featured(post)
+        return st
+
+    def front(self):
+        posts = self.fetcher.json(f"{self.api}?per_page={self.front_count}&_embed=author,wp:featuredmedia,wp:term")
+        stories = [st for st in map(self.post_story, posts)
+                   if st and not (self.front_skip and self.front_skip.search(st["link"]))]
+        return {"sections": [("Latest", stories)]}
+
+    def article(self, path):
+        slug = [s for s in path.split("/") if s][-1]
+        posts = self.fetcher.json(f"{self.api}?slug={urllib.parse.quote(slug)}&_embed=author,wp:featuredmedia,wp:term")
+        if not posts:
+            raise NotAnArticle(path)
+        post = posts[0]
+        authors = (post.get("_embedded") or {}).get("author") or []
+        byline = (plain_text((post.get("yoast_head_json") or {}).get("author"))
+                  or ", ".join(plain_text(a.get("name")) for a in authors if isinstance(a, dict) and a.get("name")))
+        source = post.get("link") or self.origin + path
+        return {
+            "title": plain_text((post.get("title") or {}).get("rendered")),
+            "dek": "",
+            "byline": byline,
+            "published": post_time(post),
+            "image": featured(post, "large"),
+            "caption": "",
+            "body": clean_html((post.get("content") or {}).get("rendered") or "", self.origin, self.local_link,
+                               drop=self.body_drop, junk_text=self.junk_text, strip_text=self.strip_text),
+            "source": source,
+            "kicker": first_category(post),
+            "related": self.related(post, source),
+        }
+
+    def related(self, post, source):
+        here = self.local_link(source)
+        stories = []
+        for item in post.get("jetpack-related-posts") or []:
+            link = self.local_link(item.get("url"))
+            if link and link != here:
+                image = item.get("img") or {}
+                stories.append(story(item.get("title"), link, image=image.get("src") or "",
+                                     published=parse_time(item.get("date")), kicker=item.get("context") or ""))
+        if not stories and self.related_selector:
+            try:
+                page = self.fetcher.get(source)[1]
+            except Exception:
+                return []  # the article is still worth showing without them
+            stories = self.links_in(BeautifulSoup(page, "lxml").select(self.related_selector), here)
+        seen, unique = set(), []
+        for st in stories:
+            if st["link"] not in seen:
+                seen.add(st["link"])
+                unique.append(st)
+        return [(self.related_heading, unique[:RELATED_LIMIT])] if unique else []
+
+    def links_in(self, blocks, here):
+        """Stories from the post links inside recommendation blocks; the title is the longest link text
+        pointing at each post and the image the first picture near it."""
+        found = {}
+        for block in blocks:
+            for a in block.find_all("a", href=True):
+                link = self.local_link(a["href"])
+                if not link or link == here:
+                    continue
+                entry = found.setdefault(link, {"title": "", "image": ""})
+                text = a.get_text(" ", strip=True)
+                if len(text) > len(entry["title"]):
+                    entry["title"] = text
+                img = a.find("img") or (a.parent.find("img") if a.parent else None)
+                if img and not entry["image"]:
+                    entry["image"] = (img.get("data-src") or img.get("data-lazy-src")
+                                      or srcset_pick(img.get("data-srcset") or img.get("srcset"), 300)
+                                      or img.get("src") or "")
+                if not entry["image"] and a.get("style") and "url(" in a["style"]:
+                    entry["image"] = re.search(r"url\(['\"]?([^'\")]+)", a["style"]).group(1)
+        return [story(e["title"], link, image=e["image"] if e["image"].startswith("https://") else "")
+                for link, e in found.items() if len(e["title"]) >= 15]
