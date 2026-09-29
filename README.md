@@ -26,6 +26,7 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | BoardingArea | `/boardingarea/` | WordPress REST API | none |
 | LoyaltyLobby | `/loyaltylobby/` | its RSS feed (full text of the ~14 newest posts) | none |
 | **Seattle** | | | |
+| The Seattle Times | `/seattletimes/` | its RSS feeds: headline, photo and summary; the story opens on seattletimes.com (metered paywall) | none |
 | KOMO News | `/komo/` | server-rendered pages | "Trending" |
 | KIRO 7 | `/kiro7/` | Arc Publishing JSON (`Fusion.globalContent`) | "Trending" |
 | FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
