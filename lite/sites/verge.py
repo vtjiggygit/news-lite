@@ -16,7 +16,8 @@ POST_TYPES = {"PostResourceType"}
 SKIP_CATEGORIES = {"Deals", "Sponsored"}
 BODY_DROP = [".duet--article--related", "[class*=newsletter]", "[class*=ad-slot]", "[class*=commerce]",
              "[class*=product-]"]
-JUNK = re.compile(r"(?i)^(?:related$|follow topics and authors|see all)")
+JUNK = re.compile(r"(?i)^(?:related$|follow topics and authors|see all|"
+                  r"this is .{0,40}, an? (?:weekly|daily) newsletter)")
 RELATED_LIMIT = 8
 
 

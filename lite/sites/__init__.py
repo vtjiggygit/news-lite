@@ -3,6 +3,7 @@
 from lite.sites.ars import ArsTechnica
 from lite.sites.cnet import Cnet
 from lite.sites.guardian import Guardian
+from lite.sites.gsmarena import GsmArena
 from lite.sites.loyaltylobby import LoyaltyLobby
 from lite.sites.omat import Omat
 from lite.sites.toi import TimesOfIndia
@@ -11,5 +12,5 @@ from lite.sites.verge import Verge
 from lite.sites.valnet import AndroidPolice, Xda
 from lite.sites.wp_sites import BoardingArea, FrequentMiler, NineToFiveGoogle, ThriftyTraveler, ViewFromTheWing
 
-SITES = [TimesOfIndia, Guardian, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
+SITES = [TimesOfIndia, Guardian, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
          LoyaltyLobby, BoardingArea]
