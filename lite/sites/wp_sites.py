@@ -40,3 +40,22 @@ class FrequentMiler(WordPress):
                            r"frequent miler (?:earns|may earn)|hat tip|subscribe and follow|music credit|"
                            r"visit https://frequentmiler\.com/subscribe)")
     related_selector = ".td_block_related_posts"
+
+
+class ThriftyTraveler(WordPress):
+    key = "thriftytraveler"
+    slug = "thrifty"
+    name = "Thrifty Traveler"
+    brand = "Thrifty Traveler"
+    tagline = "Flight deals and points news"
+    accent = "#e8562a"
+    origin = "https://thriftytraveler.com"
+    group = "Points & travel"
+    not_posts = frozenset({"premium", "credit-cards", "go", "guides-index", "podcast", "shop"})
+    front_skip = re.compile(r"/read/newsletters/")  # emailed digests of the posts already on the list
+    body_drop = [".sh-quidget-markup", "[class*=card-offer]", "[class*=apply]", ".wp-block-buttons",
+                 "[class*=premium-cta]", "[class*=upsell]"]
+    junk_text = re.compile(r"(?i)^(?:read (?:our|more):|learn more about thrifty traveler premium|"
+                           r"get (?:alerts|deals) like this|sign up for thrifty traveler premium|"
+                           r"want to get (?:deals|alerts))")
+    related_selector = ".related-content"

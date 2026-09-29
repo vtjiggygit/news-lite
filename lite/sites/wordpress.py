@@ -7,7 +7,7 @@ import urllib.parse
 
 from bs4 import BeautifulSoup
 
-from lite.core import NotAnArticle, Site, clean_html, parse_time, plain_text, srcset_pick, story
+from lite.core import NotAnArticle, Site, clean_html, ld_json, parse_time, plain_text, srcset_pick, story
 
 # First path segments that are never posts: archives, feeds, site plumbing.
 NOT_POSTS = {"category", "tag", "tags", "author", "page", "wp-content", "wp-json", "wp-admin", "feed", "search",
@@ -34,6 +34,15 @@ def first_category(post):
 
 def post_time(post):
     return parse_time((post.get("date_gmt") or "") + "Z") if post.get("date_gmt") else None
+
+
+def page_author(soup):
+    ld = ld_json(soup, {"NewsArticle", "Article", "BlogPosting"})
+    authors = ld.get("author") or []
+    authors = [authors] if isinstance(authors, dict) else authors
+    names = [plain_text(a.get("name")) for a in authors if isinstance(a, dict) and a.get("name")]
+    meta = soup.find("meta", attrs={"name": "author"})
+    return ", ".join(names) or plain_text(meta.get("content") if meta else "")
 
 
 class WordPress(Site):
@@ -88,6 +97,14 @@ class WordPress(Site):
         byline = (plain_text((post.get("yoast_head_json") or {}).get("author"))
                   or ", ".join(plain_text(a.get("name")) for a in authors if isinstance(a, dict) and a.get("name")))
         source = post.get("link") or self.origin + path
+        page = None  # the article's own page, fetched only when the API lacks something
+        if not byline or (self.related_selector and not post.get("jetpack-related-posts")):
+            try:
+                page = BeautifulSoup(self.fetcher.get(source)[1], "lxml")
+            except Exception:
+                pass  # the article is still worth showing without them
+        if not byline and page:
+            byline = page_author(page)
         return {
             "title": plain_text((post.get("title") or {}).get("rendered")),
             "dek": "",
@@ -99,10 +116,10 @@ class WordPress(Site):
                                drop=self.body_drop, junk_text=self.junk_text, strip_text=self.strip_text),
             "source": source,
             "kicker": first_category(post),
-            "related": self.related(post, source),
+            "related": self.related(post, source, page),
         }
 
-    def related(self, post, source):
+    def related(self, post, source, page):
         here = self.local_link(source)
         stories = []
         for item in post.get("jetpack-related-posts") or []:
@@ -111,12 +128,8 @@ class WordPress(Site):
                 image = item.get("img") or {}
                 stories.append(story(item.get("title"), link, image=image.get("src") or "",
                                      published=parse_time(item.get("date")), kicker=item.get("context") or ""))
-        if not stories and self.related_selector:
-            try:
-                page = self.fetcher.get(source)[1]
-            except Exception:
-                return []  # the article is still worth showing without them
-            stories = self.links_in(BeautifulSoup(page, "lxml").select(self.related_selector), here)
+        if not stories and self.related_selector and page:
+            stories = self.links_in(page.select(self.related_selector), here)
         seen, unique = set(), []
         for st in stories:
             if st["link"] not in seen:
