@@ -179,6 +179,67 @@ def story(title, link, image="", summary="", published=None, live=False, kicker=
             "published": published, "live": live, "kicker": plain_text(kicker)}
 
 
+def img_url(img, width=400):
+    """The best URL for an <img> (lazy-loading attributes first), or ""."""
+    if img is None:
+        return ""
+    url = (img.get("data-src") or img.get("data-lazy-src") or img.get("data-original")
+           or srcset_pick(img.get("data-srcset") or img.get("srcset"), width) or img.get("src") or "").strip()
+    return url if url.startswith("https://") and not url.startswith("https://data:") else ""
+
+
+def link_stories(root, local_link, min_title=20, skip=()):
+    """Stories for the article links under `root`, in page order, for pages without structured data.
+
+    Each story's title is the longest text of the links to it; its card is the largest ancestor of a link
+    that doesn't also hold links to other articles, and gives the image, time and summary. `skip` lists
+    elements (e.g. menus) whose links are ignored.
+    """
+    order, found = [], {}
+    for a in root.find_all("a", href=True):
+        link = local_link(a["href"])
+        if not link or any(s in a.parents for s in skip):
+            continue
+        if link not in found:
+            order.append(link)
+            found[link] = {"title": "", "anchors": []}
+        found[link]["anchors"].append(a)
+        text = a.get_text(" ", strip=True)
+        if len(text) > len(found[link]["title"]):
+            found[link]["title"] = text
+
+    def card(a, link):
+        best = a
+        for parent in list(a.parents)[:5]:
+            others = {local_link(x["href"]) for x in parent.find_all("a", href=True)} - {None, link}
+            if others:
+                break
+            best = parent
+        return best
+
+    stories, titles = [], set()
+    for link in order:
+        entry = found[link]
+        title_key = re.sub(r"\W+", " ", entry["title"].lower()).strip()
+        if len(entry["title"]) < min_title or title_key in titles:
+            continue  # too short to be a headline, or the same story under a second URL
+        titles.add(title_key)
+        image, published, summary = "", None, ""
+        for a in entry["anchors"]:
+            box = card(a, link)
+            image = image or img_url(box.find("img"))
+            time_el = box.find("time")
+            published = published or (parse_time(time_el.get("datetime")) if time_el else None)
+            if not summary:
+                para = box.find("p")
+                text = para.get_text(" ", strip=True) if para else ""
+                summary = text if text != entry["title"] else ""
+        st = story(entry["title"], link, image=image, summary=summary, published=published)
+        st["lead_image"] = image
+        stories.append(st)
+    return stories
+
+
 # --------------------------------------------------------------------------- HTML cleaning
 
 KEEP_TAGS = {"p", "h2", "h3", "ul", "ol", "li", "blockquote", "figure", "figcaption", "img", "a", "strong", "em",
