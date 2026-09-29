@@ -1,16 +1,34 @@
 # News Lite
 
 One ad-free, clutter-free mobile news site for several outlets, live at **https://news.vtjiggy.duckdns.org**.
-The landing page lists the outlets; each one lives under its own path:
+The landing page lists the outlets in four groups; each one lives under its own path:
 
-| Outlet | Path | Source | Recommendations shown under articles |
+| Outlet | Path | Read from | Recommendations shown under articles |
 |---|---|---|---|
-| Times of India | `/toi/` | timesofindia.indiatimes.com/us | TOI's "More from…" / "Featured In…" lists; has search |
-| The Guardian | `/guardian/` | theguardian.com/us | "More on this story" / "Related stories" |
-| CNET | `/cnet/` | news.com (redirects to CNET News) | CNET's "Related Stories" box, when the article has one; "best X" guides and deals pages open in the reader too |
-| XDA Developers | `/xda/` | xda-developers.com | XDA's "Recommended" block |
-| The Points Guy | `/tpg/` | thepointsguy.com | TPG's related stories, else the article tiles it recommends |
-| One Mile at a Time | `/omaat/` | onemileatatime.com | none — OMAAT doesn't show recommendations under posts |
+| **News** | | | |
+| Times of India | `/toi/` | the JSON its pages embed (`window.App`) + a TOI body parser | "More from…" / "Featured In…"; has search |
+| The Guardian | `/guardian/` | `<url>.json?dcr=true` + its onward-content API | "More on this story" / "Related stories" |
+| BBC News | `/bbc/` | Next.js data + the article's `data-component` blocks | the links box, "More from BBC News" |
+| NDTV | `/ndtv/` | server-rendered pages (several templates) | "Related Stories" |
+| Al Jazeera | `/aljazeera/` | homepage + its RSS feed; article pages | none (loaded by JavaScript) |
+| **Tech** | | | |
+| CNET | `/cnet/` | server-rendered WordPress pages | "Related Stories" |
+| XDA Developers, Android Police | `/xda/`, `/androidpolice/` | Valnet pages (`#article-body`) | "Recommended" |
+| 9to5Google | `/9to5google/` | WordPress REST API | none |
+| Ars Technica | `/ars/` | server-rendered pages (its API refuses outside requests) | none |
+| The Verge | `/verge/` | Next.js data (front) + article pages | "Related", "More in <section>" |
+| GSMArena | `/gsmarena/` | m.gsmarena.com pages; multi-page reviews | "Related", "Recommended" |
+| **Points & travel** | | | |
+| The Points Guy | `/tpg/` | Next.js data; Mobiledoc bodies | related stories / recommended tiles |
+| One Mile at a Time | `/omaat/` | WordPress REST API | none |
+| Frequent Miler, Thrifty Traveler | `/frequentmiler/`, `/thrifty/` | WordPress REST API + article page | the page's related-posts block |
+| View from the Wing | `/vftw/` | WordPress REST API | Jetpack related posts |
+| BoardingArea | `/boardingarea/` | WordPress REST API | none |
+| LoyaltyLobby | `/loyaltylobby/` | its RSS feed (full text of the ~14 newest posts) | none |
+| **Seattle** | | | |
+| KOMO News | `/komo/` | server-rendered pages | "Trending" |
+| KIRO 7 | `/kiro7/` | Arc Publishing JSON (`Fusion.globalContent`) | "Trending" |
+| FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
 
 Articles have a **Next ›** button and an **Up next** card that follow the outlet's front-page order.
 "Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
@@ -18,32 +36,43 @@ Articles have a **Next ›** button and an **Up next** card that follow the outl
 **News feed** (switch at the top of the landing page, off by default, remembered per device in the
 `lite_feed` cookie): a Google News-style "For you" list mixing all outlets' front pages:
 
-- *Top stories*: each outlet's top two stories.
+- *Top stories*: each outlet's top story.
 - *Just in*: the newest dated stories from the last 6 hours, at most 3 per outlet.
 - *Picks for you*: everything else, taken from the outlets in turns. This section skips TOI astrology.
 
-The feed shows 100 stories in all. Stories that weren't in the feed on the device's last visit get a
-**NEW** badge. Articles opened from the feed carry `?from=feed`, so their Next button and Back follow the
-feed instead of the outlet's front page.
+The feed shows 150 stories. Only the first 30 are drawn with the page; the rest are added as the reader
+scrolls. Stories that weren't in the feed on the device's last visit get a **NEW** badge. Articles opened
+from the feed carry `?from=feed`, so their Next button and Back follow the feed.
 
-AP News isn't included: apnews.com answers every automated request with a Cloudflare bot challenge.
+The feed is built when the server starts and rebuilt in the background every 4 minutes while someone has
+used it in the last 12 hours, so opening it never waits on the outlets. If the last build is older than
+15 minutes (the server sat idle), the visit waits at most 4 seconds and leaves slower outlets for the next
+build.
 
-Left out everywhere: ads, trackers, share/comment widgets, newsletter and app promos, polls, video
-embeds, galleries, credit-card offer widgets, affiliate/"shop" links and asides, sponsored and partner
-posts, paywalled TOI+ stories, and affiliate product pages (CNET "best X" roundups and deals, OMAAT/TPG
-credit-card reviews, the Guardian's The Filter).
+Not included:
+- AP News: apnews.com answers every automated request with a Cloudflare bot challenge.
+- LoyaltyLobby's pages have the same challenge, but it serves its RSS feed openly. So only posts
+  still in that feed can be read here; older links go to the original.
+- BBC sport pages, NDTV videos, live blogs and sports.ndtv.com link to the original.
+
+Left out everywhere:
+- Ads, trackers, share and comment widgets, polls, video embeds and galleries.
+- Newsletter, app and AI-assistant promos.
+- Credit-card offer widgets and affiliate/"shop" links and asides.
+- Sponsored and partner posts, and paywalled TOI+ stories.
+- Affiliate product pages: CNET "best X" roundups and deals, OMAAT/TPG credit-card reviews, and the
+  Guardian's The Filter.
+- Deal posts are readable but kept off front pages.
 
 ## How it works
 
-- `lite/core.py` — fetching (each outlet may make at most 60 requests/minute to its source), caching,
-  the HTML cleaner, the page layout, the landing page, the PIN lock and the HTTP server.
-- `lite/sites/*.py` — one module per outlet: its front page, its articles, its recommendations and
-  (TOI) search.
-  - TOI: the JSON its pages embed (`window.App`), plus a TOI-specific body parser (port of TOI Lite).
-  - Guardian: the JSON versions of its pages (`<url>.json?dcr=true`) and its onward-content API.
-  - CNET: server-rendered WordPress pages (`div.entry-content`, `.zd-related-stories`).
-  - TPG: the Next.js data each page embeds; article bodies are Mobiledoc.
-  - OMAAT: the WordPress REST API (`/wp-json/wp/v2/posts`).
+- `lite/core.py`:
+  - fetching (each outlet may make at most 60 requests/minute to its source) and caching;
+  - the HTML cleaner and `link_stories`, which reads story lists from plain HTML;
+  - the page layout, the landing page and the feed;
+  - the PIN lock and the HTTP server.
+- `lite/sites/*.py`: the outlets. Shared bases are `wordpress.py` (WordPress REST API), `valnet.py`
+  (XDA, Android Police) and `seattle.py` (the three stations). The other outlets have one module each.
 
 ## Run locally
 
