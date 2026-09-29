@@ -6,6 +6,7 @@ from lite.sites.omat import Omat
 from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
 from lite.sites.valnet import AndroidPolice, Xda
-from lite.sites.wp_sites import FrequentMiler, NineToFiveGoogle, ThriftyTraveler
+from lite.sites.wp_sites import BoardingArea, FrequentMiler, NineToFiveGoogle, ThriftyTraveler, ViewFromTheWing
 
-SITES = [TimesOfIndia, Guardian, Cnet, Xda, AndroidPolice, NineToFiveGoogle, PointsGuy, Omat, FrequentMiler, ThriftyTraveler]
+SITES = [TimesOfIndia, Guardian, Cnet, Xda, AndroidPolice, NineToFiveGoogle, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
+         BoardingArea]

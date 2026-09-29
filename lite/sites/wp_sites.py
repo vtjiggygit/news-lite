@@ -59,3 +59,31 @@ class ThriftyTraveler(WordPress):
                            r"get (?:alerts|deals) like this|sign up for thrifty traveler premium|"
                            r"want to get (?:deals|alerts))")
     related_selector = ".related-content"
+
+
+class ViewFromTheWing(WordPress):
+    key = "viewfromthewing"
+    slug = "vftw"
+    name = "View from the Wing"
+    brand = "View from the Wing"
+    tagline = "Gary Leff on airlines, hotels and miles"
+    accent = "#8a2432"
+    origin = "https://viewfromthewing.com"
+    group = "Points & travel"
+    not_posts = frozenset({"go", "best-credit-card-offers", "credit-cards"})
+    body_drop = ["[class*=card-offer]", "[class*=offer-box]", "[class*=apply]", ".wp-block-buttons",
+                 "[class*=vftw-cta]"]
+    junk_text = re.compile(r"(?i)^(?:advertiser disclosure|editorial note:|disclosure:)")
+
+
+class BoardingArea(WordPress):
+    key = "boardingarea"
+    slug = "boardingarea"
+    name = "BoardingArea"
+    brand = "BoardingArea"
+    tagline = "Frequent-flyer news and reviews"
+    accent = "#00607a"
+    origin = "https://boardingarea.com"
+    group = "Points & travel"
+    not_posts = frozenset({"blogs", "go", "post-topic", "region", "credit-cards"})
+    body_drop = ["[class*=card-offer]", "[class*=apply]", ".wp-block-buttons"]
