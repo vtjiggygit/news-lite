@@ -12,7 +12,7 @@ import urllib.parse
 
 from bs4 import BeautifulSoup
 
-from lite.core import (NotAnArticle, Site, clean_html, img_url, ld_json, link_stories, parse_time, plain_text,
+from lite.core import (NotAnArticle, Site, clean_html, ld_json, link_stories, parse_time, plain_text,
                        story)
 
 RELATED_LIMIT = 8
@@ -179,3 +179,133 @@ class Fox13(Site):
             if stories:
                 related.append((heading, stories[:RELATED_LIMIT]))
         return related
+
+
+# --------------------------------------------------------------------------- KIRO 7
+
+def fusion(page, name):
+    """A JSON object an Arc Publishing page assigns to Fusion.<name>, or {}."""
+    m = re.search(rf"Fusion\.{name}=(\{{.*?\}});Fusion\.", page, re.S)
+    try:
+        return json.loads(m.group(1)) if m else {}
+    except ValueError:
+        return {}
+
+
+class Kiro7(Site):
+    key = "kiro7"
+    slug = "kiro7"
+    name = "KIRO 7"
+    brand = "KIRO 7"
+    tagline = "Seattle news (CBS 7)"
+    accent = "#0c2c56"
+    origin = "https://www.kiro7.com"
+    group = "Seattle"
+    # Stories: /<section>[/<subsection>]/<slug>/<26-character Arc id>/
+    ARTICLE_PATH = re.compile(r"/(?:[a-z0-9-]+/){1,2}[a-z0-9-]+/[A-Z0-9]{26}/?")
+    JUNK = re.compile(r"(?i)^(?:download the free kiro 7|sign up for|stream kiro 7|click here to)")
+
+    def read_path(self, url):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        if parts.netloc in ("www.kiro7.com", "kiro7.com") and self.ARTICLE_PATH.fullmatch(parts.path):
+            return parts.path
+        return None
+
+    def image(self, img, width=400):
+        """A resized copy of an Arc image (the resizer needs the signature Arc supplies with each image)."""
+        img = img or {}
+        auth = (img.get("auth") or {}).get("1")
+        ext = (img.get("url") or "").rsplit(".", 1)[-1].lower()
+        if auth and img.get("_id") and ext in ("jpg", "jpeg", "png", "webp", "gif"):
+            return f"{self.origin}/resizer/v2/{img['_id']}.{ext}?auth={auth}&width={width}"
+        return img.get("url") or ""
+
+    def item_story(self, item):
+        website = next(iter((item.get("websites") or {}).values()), {})
+        link = self.local_link(website.get("website_url") or item.get("canonical_url") or item.get("website_url"))
+        if not link or item.get("type") != "story" or (item.get("owner") or {}).get("sponsored"):
+            return None
+        promo = (item.get("promo_items") or {}).get("basic") or {}
+        if promo.get("type") != "image":
+            promo = ((promo.get("promo_items") or {}).get("basic")) or {}
+        st = story((item.get("headlines") or {}).get("basic"), link, image=self.image(promo),
+                   summary=(item.get("description") or {}).get("basic"), published=parse_time(item.get("display_date")),
+                   kicker=(website.get("website_section") or {}).get("name") or "")
+        st["lead_image"] = self.image(promo, 1000)
+        return st
+
+    def lists(self, cache, seen):
+        """(query, stories) for each story list in a page's content cache."""
+        for key in ("collection-feed", "content-feed", "content-feed-by-chartbeat"):
+            for query, entry in (cache.get(key) or {}).items():
+                data = (entry or {}).get("data") or {}
+                items = data.get("content_elements") if isinstance(data, dict) else data
+                stories = []
+                for item in items or []:
+                    st = self.item_story(item) if isinstance(item, dict) else None
+                    if st and st["link"] not in seen:
+                        seen.add(st["link"])
+                        stories.append(st)
+                yield key, query, stories
+
+    def front(self):
+        cache = fusion(self.fetcher.get(self.origin + "/")[1], "contentCache")
+        top, trending, more = [], [], []
+        for key, query, stories in self.lists(cache, set()):
+            if key == "collection-feed":
+                top.extend(stories)
+            elif "/news/trending" in query:
+                trending.extend(stories)
+            else:
+                more.extend(stories)
+        sections = [("Top stories", top[:12]), ("Latest", top[12:] + more), ("Trending", trending)]
+        return {"sections": [(n, s) for n, s in sections if s]}
+
+    def article(self, path):
+        final_url, page = self.fetcher.get(self.origin + path)
+        content = fusion(page, "globalContent")
+        if content.get("type") != "story" or not content.get("content_elements"):
+            raise NotAnArticle(path)
+        body = "".join(self.element_html(el) for el in content["content_elements"])
+        promo = (content.get("promo_items") or {}).get("basic") or {}
+        authors = (content.get("credits") or {}).get("by") or []
+        return {
+            "title": plain_text((content.get("headlines") or {}).get("basic")),
+            "dek": plain_text((content.get("description") or {}).get("basic")),
+            "byline": ", ".join(plain_text(a.get("name")) for a in authors if a.get("name")),
+            "published": parse_time(content.get("display_date") or content.get("first_publish_date")),
+            "image": self.image(promo, 1200) if promo.get("type") == "image" else "",
+            "caption": plain_text(promo.get("caption")) if promo.get("type") == "image" else "",
+            "body": clean_html(body, self.origin, self.local_link, junk_text=self.JUNK),
+            "source": final_url,
+            "kicker": plain_text(((content.get("taxonomy") or {}).get("primary_section") or {}).get("name")),
+            "related": self.related(page, path),
+        }
+
+    def element_html(self, el):
+        kind = el.get("type")
+        if kind == "text":
+            return f"<p>{el.get('content') or ''}</p>"
+        if kind == "header":
+            level = 2 if (el.get("level") or 2) <= 2 else 3
+            return f"<h{level}>{el.get('content') or ''}</h{level}>"
+        if kind == "image":
+            caption = el.get("caption") or ""
+            figcaption = f"<figcaption>{caption}</figcaption>" if caption else ""
+            return f'<figure><img src="{html.escape(self.image(el, 1000))}" alt="">{figcaption}</figure>'
+        if kind == "list":
+            tag = "ol" if el.get("list_type") == "ordered" else "ul"
+            items = "".join(f"<li>{item.get('content') or ''}</li>" for item in el.get("items") or []
+                            if item.get("type") == "text")
+            return f"<{tag}>{items}</{tag}>"
+        if kind == "quote":
+            inner = "".join(self.element_html(c) for c in el.get("content_elements") or [])
+            return f"<blockquote>{inner}</blockquote>"
+        if kind == "divider":
+            return "<hr>"
+        return ""  # videos, embeds, ads, "related" link cards
+
+    def related(self, page, path):
+        here = self.local_link(self.origin + path)
+        stories = [st for _, _, found in self.lists(fusion(page, "contentCache"), {here}) for st in found]
+        return [("Trending", stories[:RELATED_LIMIT])] if stories else []
