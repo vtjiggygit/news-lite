@@ -300,7 +300,7 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
         src = (img.get("data-src") or img.get("data-lazy-src") or img.get("data-original")
                or srcset_pick(img.get("data-srcset") or img.get("srcset")) or img.get("src") or "")
         src = urllib.parse.urljoin(base, src.strip())
-        if (not src.startswith(("https://", "http://")) or re.search(r"\.svg(\?|$)|pixel|spacer|1x1", src)
+        if (not src.startswith(("https://", "http://")) or re.search(r"\.svg(\?|$)|pixel|spacer|1x1|placeholder", src)
                 or src.split("?")[0] in shown):
             img.decompose()
             continue

@@ -1,6 +1,7 @@
 """The outlets, in the order the landing page lists them (grouped by their `group`)."""
 
 from lite.sites.ars import ArsTechnica
+from lite.sites.bbc import Bbc
 from lite.sites.cnet import Cnet
 from lite.sites.guardian import Guardian
 from lite.sites.gsmarena import GsmArena
@@ -12,5 +13,5 @@ from lite.sites.verge import Verge
 from lite.sites.valnet import AndroidPolice, Xda
 from lite.sites.wp_sites import BoardingArea, FrequentMiler, NineToFiveGoogle, ThriftyTraveler, ViewFromTheWing
 
-SITES = [TimesOfIndia, Guardian, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
+SITES = [TimesOfIndia, Guardian, Bbc, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
          LoyaltyLobby, BoardingArea]
