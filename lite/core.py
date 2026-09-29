@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -368,6 +369,38 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .outlet .o-name{font-size:19px;font-weight:700}
 .outlet .o-tag{color:var(--muted);font-size:14px}
 @media (prefers-color-scheme:dark){.outlet{border-left-color:color-mix(in srgb,var(--c) 60%,#fff)}}
+.hubhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.switch{display:flex;align-items:center;gap:8px;flex:none;padding:8px 0;color:var(--muted);font-size:14px;font-weight:600}
+.switch i{position:relative;width:42px;height:26px;border-radius:13px;background:var(--line);transition:background .15s}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .15s}
+.switch.on{color:var(--fg)}
+.switch.on i{background:var(--accent)}
+.switch.on i::after{left:19px}
+@media (prefers-color-scheme:dark){.switch i{background:#444}.switch.on i{background:var(--accent)}}
+.srcs{display:flex;gap:8px;overflow-x:auto;padding:0 16px 6px;margin:0 -16px;scrollbar-width:none}
+.srcs::-webkit-scrollbar{display:none}
+.srcs a{display:flex;align-items:center;gap:7px;flex:none;padding:6px 13px 6px 11px;border-radius:999px;
+  background:var(--card);font-size:14px;font-weight:600}
+.srcs a::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+.fitem{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line)}
+.fitem .fx{flex:1;min-width:0}
+.fitem .src{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:6px}
+.fitem .src i{flex:none;width:18px;height:18px;border-radius:4px;background:var(--c);color:#fff;font:700 11px/18px
+  -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-style:normal;text-align:center}
+.fitem .t{display:block;font-size:18px;font-weight:600;line-height:1.33}
+.fitem small{display:block;margin-top:8px;color:var(--muted);font-size:13px}
+.fitem>img{flex:none;width:104px;height:104px;object-fit:cover;border-radius:12px;background:var(--card)}
+.fitem.big{display:block}
+.fitem.big>img{display:block;width:100%;height:auto;aspect-ratio:16/9;margin-bottom:12px}
+.fitem.big .t{font-size:21px;font-weight:700;line-height:1.3}
+.fitem .s{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  color:var(--muted);font-size:15px;line-height:1.45;margin-top:6px}
+.fitem.new .src::after{content:"NEW";margin-left:2px;padding:1px 6px;border-radius:3px;background:var(--accent);
+  color:#fff;font-size:10px;font-weight:700;letter-spacing:.4px}
+a.fitem:visited .t{color:var(--muted)}
+.fnote{color:var(--muted);font-size:13px;text-align:center;margin-top:18px}
+@media (max-width:360px){.fitem>img{width:84px;height:84px}.fitem .t{font-size:17px}}
 .search{display:flex;gap:8px;margin:16px 0 6px}
 .search input{flex:1;min-width:0;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);
   border-radius:8px;background:var(--card);color:var(--fg);-webkit-appearance:none;appearance:none}
@@ -468,7 +501,8 @@ if(y)scrollTo(0,y);addEventListener('load',function(){if(y)scrollTo(0,y);toLastR
 # On an article page: remember it as the outlet's last-read story, so returning to the list (possibly
 # after several "Next" hops) scrolls to where the reader got to. "Next" replaces the current history
 # entry, so Back always goes straight to the list.
-LAST_READ_JS = "<script>try{{sessionStorage.setItem('lite-last:{home}',location.pathname)}}catch(e){{}}</script>"
+LAST_READ_JS = ("<script>try{{sessionStorage.setItem('lite-last:{home}',location.pathname+location.search)}}"
+                "catch(e){{}}</script>")
 NEXT_JS = "location.replace(this.href);return false"
 
 SEARCH_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
@@ -480,12 +514,13 @@ OUTLETS_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 HUB_ACCENT = "#2f3b52"
 
 
-def page_html(site, title, content, back=False, right="", show_search=True):
-    """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages)."""
+def page_html(site, title, content, back=False, right="", show_search=True, back_to=None):
+    """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages);
+    `back_to` is where Back leads when there's no history to return to (default: the outlet's front page)."""
     esc = html.escape
     accent = site.accent if site else HUB_ACCENT
     home = site.home if site else "/"
-    back_link = f'<a class="back" href="{home}" onclick="{BACK_JS}">‹ Back</a>' if back else ""
+    back_link = f'<a class="back" href="{back_to or home}" onclick="{BACK_JS}">‹ Back</a>' if back else ""
     brand = f"{esc(site.brand)} <b>Lite</b>" if site else "News <b>Lite</b>"
     tools = right
     if site and site.search and show_search:
@@ -521,13 +556,152 @@ def story_row(st, note_date="%b %d"):
     return f'<a class="story" href="{esc(st["link"])}"><span class="t">{live}{esc(st["title"])}{note}</span>{img}</a>'
 
 
+def feed_switch(on):
+    label = "Turn the news feed off" if on else "Turn the news feed on"
+    return (f'<a class="switch{" on" if on else ""}" href="/feed?on={0 if on else 1}" role="switch" '
+            f'aria-checked="{"true" if on else "false"}" aria-label="{label}">Feed<i></i></a>')
+
+
 def render_landing(sites):
     esc = html.escape
     cards = "".join(
         f'<a class="outlet" href="{s.home}" style="--c:{s.accent}">'
         f'<span class="o-name">{esc(s.name)}</span><span class="o-tag">{esc(s.tagline)}</span></a>'
         for s in sites)
-    return page_html(None, "News Lite", f'<h1 class="hub">Choose a news source</h1><nav class="outlets">{cards}</nav>')
+    return page_html(None, "News Lite", f'<div class="hubhead"><h1 class="hub">Choose a news source</h1>'
+                                        f'{feed_switch(False)}</div><nav class="outlets">{cards}</nav>')
+
+
+# --------------------------------------------------------------------------- the news feed
+
+# The feed on the landing page mixes every outlet's front page: each outlet's top stories first, then
+# the newest dated stories, then everything else taken from the outlets in turns.
+FEED_SUFFIX = "?from=feed"  # marks an article opened from the feed, so its Next button follows the feed
+FEED_TOP_PER_OUTLET = 2
+FEED_JUST_IN = 8
+FEED_JUST_IN_PER_OUTLET = 3
+FEED_JUST_IN_HOURS = 6
+FEED_LIMIT = 100
+FEED_SKIP_SECTIONS = re.compile(r"astrology|horoscope", re.I)
+
+
+def outlet_order(sections):
+    """An outlet's stories in the order the feed uses them: the top three of its lead section, then its
+    sections in turns, so one long section doesn't crowd out the rest."""
+    lists = [list(stories) for name, stories in sections if not FEED_SKIP_SECTIONS.search(name)]
+    if not lists:
+        return []
+    order, lists[0] = lists[0][:3], lists[0][3:]
+    while any(lists):
+        order.extend(lst.pop(0) for lst in lists if lst)
+    return order
+
+
+def build_feed(fronts):
+    """fronts: [(site, front)] → [(heading, [(site, story)])]."""
+    queues = [[(site, st) for st in outlet_order(front["sections"])] for site, front in fronts]
+    seen_links, seen_titles = set(), set()
+
+    def fresh(item):
+        st = item[1]
+        title = re.sub(r"\W+", " ", st["title"].lower()).strip()
+        if st["link"] in seen_links or title in seen_titles:
+            return False
+        seen_links.add(st["link"])
+        seen_titles.add(title)
+        return True
+
+    def take_turns(limit, per_outlet=None):
+        taken, counts = [], [0] * len(queues)
+        while len(taken) < limit and any(queues):
+            for i, queue in enumerate(queues):
+                while queue and (per_outlet is None or counts[i] < per_outlet):
+                    item = queue.pop(0)
+                    if fresh(item):
+                        taken.append(item)
+                        counts[i] += 1
+                        break
+            if per_outlet is not None and all(c >= per_outlet or not q for c, q in zip(counts, queues)):
+                break
+        return taken[:limit]
+
+    top = take_turns(len(queues) * FEED_TOP_PER_OUTLET, FEED_TOP_PER_OUTLET)
+    now = datetime.now(timezone.utc)
+    dated = sorted((item for queue in queues for item in queue
+                    if item[1]["published"] and (now - item[1]["published"]).total_seconds() < FEED_JUST_IN_HOURS * 3600),
+                   key=lambda item: item[1]["published"], reverse=True)
+    just_in, per_outlet = [], collections.Counter()
+    for item in dated:
+        if len(just_in) == FEED_JUST_IN:
+            break
+        if per_outlet[item[0].slug] < FEED_JUST_IN_PER_OUTLET and fresh(item):
+            just_in.append(item)
+            per_outlet[item[0].slug] += 1
+    picks = take_turns(FEED_LIMIT - len(top) - len(just_in))
+    return [(name, items) for name, items in
+            (("Top stories", top), ("Just in", just_in), ("Picks for you", picks)) if items]
+
+
+def ago(dt):
+    if not dt:
+        return ""
+    seconds = (datetime.now(timezone.utc) - dt).total_seconds()
+    if seconds < 3600:
+        return f"{max(1, int(seconds // 60))}m ago"
+    if seconds < 86400:
+        return f"{int(seconds // 3600)}h ago"
+    return format_time(dt, "%b %d")
+
+
+def feed_item(site, st, big=False, first=False):
+    esc = html.escape
+    live = '<span class="live">LIVE</span>' if st["live"] else ""
+    source = (f'<span class="src" style="--c:{site.accent}"><i aria-hidden="true">{esc(site.brand[0])}</i>'
+              f'{esc(site.name)}</span>')
+    note = " · ".join(x for x in (ago(st["published"]), st.get("kicker")) if x)
+    note = f"<small>{esc(note)}</small>" if note else ""
+    href = esc(st["link"] + FEED_SUFFIX)
+    if big and st["image"]:
+        summary = f'<span class="s">{esc(st["summary"])}</span>' if st["summary"] else ""
+        return (f'<a class="fitem big" href="{href}"><img src="{esc(st.get("lead_image") or st["image"])}" alt="" '
+                f'{"fetchpriority=high" if first else "loading=lazy"}><span class="fx">{source}<span class="t">{live}{esc(st["title"])}</span>'
+                f'{summary}{note}</span></a>')
+    img = f'<img src="{esc(st["image"])}" alt="" loading="lazy">' if st["image"] else ""
+    return (f'<a class="fitem" href="{href}"><span class="fx">{source}<span class="t">{live}{esc(st["title"])}</span>'
+            f'{note}</span>{img}</a>')
+
+
+# Marks stories that weren't in the feed the last time it was opened on this device. The "new" set is
+# kept for the tab's session so the badges survive going back and forth between the feed and articles.
+FEED_NEW_JS = """<script>(function(){try{
+var links=[].map.call(document.querySelectorAll('.fitem'),function(a){return a.getAttribute('href')});
+var seen=JSON.parse(localStorage.getItem('lite-feed-seen')||'[]'),known={};seen.forEach(function(l){known[l]=1});
+var fresh=seen.length?links.filter(function(l){return !known[l]}):[];
+if(fresh.length)sessionStorage.setItem('lite-feed-new',JSON.stringify(fresh));
+else fresh=JSON.parse(sessionStorage.getItem('lite-feed-new')||'[]');
+var isNew={};fresh.forEach(function(l){isNew[l]=1});
+document.querySelectorAll('.fitem').forEach(function(a){if(isNew[a.getAttribute('href')])a.classList.add('new')});
+localStorage.setItem('lite-feed-seen',JSON.stringify(seen.filter(function(l){return links.indexOf(l)<0})
+.concat(links).slice(-1500)))}catch(e){}})()</script>"""
+
+
+def render_feed(sites, feed, failed, fetched):
+    esc = html.escape
+    chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
+    parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{feed_switch(True)}</div>',
+             f'<nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
+    for heading, items in feed:
+        parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
+        parts.extend(feed_item(site, st, big=i % 8 == 0, first=heading == feed[0][0] and i == 0)
+                     for i, (site, st) in enumerate(items))
+    parts.append("</div>")
+    if failed:
+        parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
+    if not feed:
+        parts.append('<p class="err">The feed couldn’t be loaded. Pull to refresh.</p>')
+    parts.append(HOME_JS + FEED_NEW_JS)
+    updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
+    return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
 
 def render_front(site, front, fetched):
@@ -553,8 +727,9 @@ def render_front(site, front, fetched):
     return page_html(site, f"{site.brand} Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
 
-def render_article(site, a, up_next=None):
-    """`up_next` is (section name, story) for the story after this one on the outlet's front page."""
+def render_article(site, a, up_next=None, list_page=None):
+    """`up_next` is (section name, story) for the story after this one in the list it was opened from:
+    the outlet's front page or, when `list_page` is "/", the news feed."""
     esc = html.escape
     meta = " · ".join(x for x in (a.get("byline"), format_time(a.get("published"))) if x)
     parts = ["<article>"]
@@ -583,8 +758,8 @@ def render_article(site, a, up_next=None):
     for heading, stories in a.get("related") or []:
         parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
         parts.extend(story_row(st) for st in stories)
-    parts.append(LAST_READ_JS.format(home=site.home))
-    return page_html(site, a["title"], "".join(parts), back=True, right=next_button)
+    parts.append(LAST_READ_JS.format(home=list_page or site.home))
+    return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
 
 
 def render_search(site, query, page=1, results=None):
@@ -628,6 +803,7 @@ def render_pin(next_path, message=""):
 # The PIN and cookie-signing key live here, kept out of git: {"pin": "...", "cookie_key": "<generated>"}
 SETTINGS_FILE = os.path.join(ROOT, "settings.local.json")
 AUTH_COOKIE = "lite_auth"
+FEED_COOKIE = "lite_feed"       # "1" when the landing page shows the news feed
 AUTH_COOKIE_DAYS = 400          # the longest browsers will keep a cookie
 PIN_FAILS_PER_CLIENT = 5        # wrong PINs allowed from one address...
 PIN_FAILS_WINDOW = 15 * 60      # ...per this many seconds
@@ -694,6 +870,7 @@ def make_handler(sites):
     """One handler for the whole hub: "/" lists the outlets, "/<slug>/..." belongs to that outlet."""
     by_slug = {site.slug: site for site in sites}
     caches = {site.slug: Cache() for site in sites}
+    hub_cache = Cache()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "NewsLite/1.0"
@@ -757,7 +934,18 @@ def make_handler(sites):
             if not self.is_unlocked():
                 return self.send_html(render_pin(safe_next(self.path)), 401)
             if path == "/":
-                return self.send_html(render_landing(sites), max_age=300)
+                # Not stored for long: the page changes when the feed switch is flipped.
+                if not self.feed_on():
+                    return self.send_html(render_landing(sites))
+                return self.respond(None, lambda: render_feed(sites, *self.feed_data()), 0,
+                                    "Couldn't load the news feed. Pull to refresh.")
+            if path == "/feed":
+                on = urllib.parse.parse_qs(url.query).get("on", ["1"])[0] == "1"
+                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                return self.send_body(b"", "text/plain", 303, extra_headers={
+                    "Location": "/",
+                    "Set-Cookie": f"{FEED_COOKIE}={int(on)}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
+                                  f"Path=/; SameSite=Lax{secure}"})
             if path == "/unlock":
                 return self.redirect("/")
 
@@ -778,10 +966,12 @@ def make_handler(sites):
                 if not site.read_path(original):
                     return self.send_html(render_error(site, "That link isn't supported.", original), 404)
                 live = bool(LIVE_PATH.search(source_path))
+                from_feed = url.query == FEED_SUFFIX[1:]
                 return self.respond(
                     site, lambda: render_article(site, cache.get("a:" + source_path, LIVE_TTL if live else ARTICLE_TTL,
                                                                  lambda: site.article(source_path)),
-                                                 self.up_next(site, cache, source_path)),
+                                                 (self.feed_next if from_feed else self.up_next)(site, cache, source_path),
+                                                 "/" if from_feed else None),
                     30 if live else 600, "Couldn't load this article.", original)
             if rest == "/search" and site.search:
                 return self.search_page(site, cache, urllib.parse.parse_qs(url.query))
@@ -806,6 +996,47 @@ def make_handler(sites):
             for i, (_, st) in enumerate(order):
                 if st["link"] == here:
                     return order[i + 1] if i + 1 < len(order) else None
+            return None
+
+        def feed_on(self):
+            cookies = http.cookies.SimpleCookie()
+            try:
+                cookies.load(self.headers.get("Cookie", ""))
+            except http.cookies.CookieError:
+                return False
+            morsel = cookies.get(FEED_COOKIE)
+            return morsel is not None and morsel.value == "1"
+
+        def feed_data(self, ttl=FRONT_TTL):
+            """(feed, outlets that failed to load, when it was built); the outlets' front pages load in parallel."""
+            def load(site):
+                try:
+                    return site, self.front_data(site, caches[site.slug])["front"]
+                except Exception as exc:
+                    self.log_error("feed: %s front failed: %r", site.slug, exc)
+                    return site, None
+
+            def build():
+                with ThreadPoolExecutor(len(sites)) as pool:
+                    fronts = list(pool.map(load, sites))
+                ok = [(site, front) for site, front in fronts if front]
+                if not ok:
+                    raise RuntimeError("no outlet loaded")
+                return build_feed(ok), [site for site, front in fronts if not front], time.time()
+            return hub_cache.get("feed", ttl, build)
+
+        def feed_next(self, site, cache, source_path):
+            """(outlet name, story) after this article in the news feed as last shown."""
+            try:
+                feed = self.feed_data(ttl=3600)[0]
+            except Exception:
+                return None
+            here = site.local_link(site.origin + source_path)
+            order = [item for _, items in feed for item in items]
+            for i, (_, st) in enumerate(order):
+                if st["link"] == here and i + 1 < len(order):
+                    nxt_site, nxt = order[i + 1]
+                    return nxt_site.name, dict(nxt, link=nxt["link"] + FEED_SUFFIX)
             return None
 
         def search_page(self, site, cache, params):

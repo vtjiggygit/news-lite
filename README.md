@@ -15,6 +15,17 @@ The landing page lists the outlets; each one lives under its own path:
 Articles have a **Next ›** button and an **Up next** card that follow the outlet's front-page order.
 "Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
 
+**News feed** (switch at the top of the landing page, off by default, remembered per device in the
+`lite_feed` cookie): a Google News-style "For you" list mixing all outlets' front pages:
+
+- *Top stories*: each outlet's top two stories.
+- *Just in*: the newest dated stories from the last 6 hours, at most 3 per outlet.
+- *Picks for you*: everything else, taken from the outlets in turns. This section skips TOI astrology.
+
+The feed shows 100 stories in all. Stories that weren't in the feed on the device's last visit get a
+**NEW** badge. Articles opened from the feed carry `?from=feed`, so their Next button and Back follow the
+feed instead of the outlet's front page.
+
 AP News isn't included: apnews.com answers every automated request with a Cloudflare bot challenge.
 
 Left out everywhere: ads, trackers, share/comment widgets, newsletter and app promos, polls, video
