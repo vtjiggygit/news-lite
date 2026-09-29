@@ -203,7 +203,7 @@ ASIDE_LINK = re.compile(rf"\s*{ASIDE}\s*", re.I)
 # affiliate / tracking redirects: keep the words, drop the link
 AFFILIATE_LINK = re.compile(r"linksynergy|redirectingat|skimlinks|skimresources|anrdoezrs|dpbolvw|jdoqocy|tkqlhce|"
                             r"kqzyfj|amzn\.to|[?&]tag=|awin1|pntra|sjv\.io|shareasale|go\.skim|avantlink|"
-                            r"[?&]utm_|/oc/\d|onemileatatime\.com/go/", re.I)
+                            r"[?&]utm_|/oc/\d|onemileatatime\.com/go/|/#Goto$", re.I)
 EMPTY_CHECK = ("p", "li", "h2", "h3", "figure", "figcaption", "blockquote", "strong", "em", "a", "ul", "ol", "table")
 
 
