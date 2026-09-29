@@ -45,6 +45,7 @@ class Omat(Site):
     brand = "OMAAT"
     accent = "#0b6fb8"
     origin = ORIGIN
+    group = "Points & travel"
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))

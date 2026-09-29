@@ -313,6 +313,7 @@ class Site:
     tagline = ""        # one line for the landing page
     accent = "#c1121f"  # accent colour (light mode); dark mode gets a lighter mix
     origin = ""         # "https://www.theguardian.com"
+    group = "News"      # landing-page heading the outlet is listed under
     search = None       # optional: search(query, page) -> {"stories": [story], "more": bool}
 
     def __init__(self):
@@ -363,11 +364,13 @@ a{color:inherit;text-decoration:none}
 .icon{display:flex;flex:none;padding:8px;margin:0 -6px;color:var(--fg)}
 .bar .icon:last-child{margin-right:-8px}
 h1.hub{font-size:22px;margin:22px 0 14px}
-.outlets{display:grid;gap:12px}
-.outlet{display:flex;flex-direction:column;gap:2px;padding:16px 18px;border-radius:12px;background:var(--card);
-  border-left:6px solid var(--c)}
-.outlet .o-name{font-size:19px;font-weight:700}
-.outlet .o-tag{color:var(--muted);font-size:14px}
+.grp{margin:22px 0 10px;color:var(--muted);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.hubhead+.grp{margin-top:6px}
+.outlets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.outlet{display:flex;flex-direction:column;gap:3px;padding:13px 14px;border-radius:12px;background:var(--card);
+  border-left:5px solid var(--c)}
+.outlet .o-name{font-size:17px;font-weight:700;line-height:1.25}
+.outlet .o-tag{color:var(--muted);font-size:13px;line-height:1.35}
 @media (prefers-color-scheme:dark){.outlet{border-left-color:color-mix(in srgb,var(--c) 60%,#fff)}}
 .hubhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .switch{display:flex;align-items:center;gap:8px;flex:none;padding:8px 0;color:var(--muted);font-size:14px;font-weight:600}
@@ -564,12 +567,17 @@ def feed_switch(on):
 
 def render_landing(sites):
     esc = html.escape
-    cards = "".join(
-        f'<a class="outlet" href="{s.home}" style="--c:{s.accent}">'
-        f'<span class="o-name">{esc(s.name)}</span><span class="o-tag">{esc(s.tagline)}</span></a>'
-        for s in sites)
-    return page_html(None, "News Lite", f'<div class="hubhead"><h1 class="hub">Choose a news source</h1>'
-                                        f'{feed_switch(False)}</div><nav class="outlets">{cards}</nav>')
+    groups = {}
+    for s in sites:
+        groups.setdefault(s.group, []).append(s)
+    parts = [f'<div class="hubhead"><h1 class="hub">Choose a news source</h1>{feed_switch(False)}</div>']
+    for group, members in groups.items():
+        parts.append(f'<h2 class="grp">{esc(group)}</h2><nav class="outlets">')
+        parts.extend(f'<a class="outlet" href="{s.home}" style="--c:{s.accent}">'
+                     f'<span class="o-name">{esc(s.name)}</span><span class="o-tag">{esc(s.tagline)}</span></a>'
+                     for s in members)
+        parts.append("</nav>")
+    return page_html(None, "News Lite", "".join(parts))
 
 
 # --------------------------------------------------------------------------- the news feed
@@ -577,11 +585,11 @@ def render_landing(sites):
 # The feed on the landing page mixes every outlet's front page: each outlet's top stories first, then
 # the newest dated stories, then everything else taken from the outlets in turns.
 FEED_SUFFIX = "?from=feed"  # marks an article opened from the feed, so its Next button follows the feed
-FEED_TOP_PER_OUTLET = 2
-FEED_JUST_IN = 8
+FEED_TOP_PER_OUTLET = 1
+FEED_JUST_IN = 10
 FEED_JUST_IN_PER_OUTLET = 3
 FEED_JUST_IN_HOURS = 6
-FEED_LIMIT = 100
+FEED_LIMIT = 150
 FEED_SKIP_SECTIONS = re.compile(r"astrology|horoscope", re.I)
 
 

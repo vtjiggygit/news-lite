@@ -386,6 +386,7 @@ class TimesOfIndia(Site):
     tagline = "US edition"
     accent = "#c1121f"
     origin = TOI
+    group = "News"
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(TOI + "/", url or ""))

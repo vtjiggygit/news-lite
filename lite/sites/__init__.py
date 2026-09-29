@@ -1,10 +1,10 @@
-"""The outlets, in the order the landing page lists them."""
+"""The outlets, in the order the landing page lists them (grouped by their `group`)."""
 
 from lite.sites.cnet import Cnet
 from lite.sites.guardian import Guardian
 from lite.sites.omat import Omat
 from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
-from lite.sites.xda import Xda
+from lite.sites.valnet import AndroidPolice, Xda
 
-SITES = [TimesOfIndia, Guardian, Cnet, Xda, PointsGuy, Omat]
+SITES = [TimesOfIndia, Guardian, Cnet, Xda, AndroidPolice, PointsGuy, Omat]

@@ -26,6 +26,7 @@ class Guardian(Site):
     brand = "Guardian"
     accent = "#052962"
     origin = ORIGIN
+    group = "News"
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))

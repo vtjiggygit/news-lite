@@ -111,6 +111,7 @@ class Cnet(Site):
     tagline = "Tech news (news.com)"
     accent = "#c8102e"
     origin = ORIGIN
+    group = "Tech"
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))

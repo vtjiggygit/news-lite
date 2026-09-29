@@ -49,6 +49,7 @@ class PointsGuy(Site):
     brand = "TPG"
     accent = "#1a56c4"
     origin = ORIGIN
+    group = "Points & travel"
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
