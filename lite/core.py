@@ -19,7 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -98,12 +98,20 @@ class Cache:
             if hit:
                 return hit[1]
             raise
+        self.put(key, value)
+        return value
+
+    def peek(self, key):
+        """(time stored, value) without loading anything, or None."""
         with self.lock:
-            self.items[key] = (time.time(), value)
+            return self.items.get(key)
+
+    def put(self, key, value, stored=None):
+        with self.lock:
+            self.items[key] = (stored or time.time(), value)
             if len(self.items) > self.limit:
                 for old in sorted(self.items, key=lambda k: self.items[k][0])[: self.limit // 4]:
                     del self.items[old]
-        return value
 
 
 # --------------------------------------------------------------------------- small helpers
@@ -557,13 +565,15 @@ var s=document.getElementById(a.hash.slice(1));if(!s)return;e.preventDefault();s
 history.replaceState(null,'',a.hash)})});
 var loadedAt=Date.now();
 function toLastRead(){try{var k='lite-last:'+location.pathname,p=sessionStorage.getItem(k);if(!p)return;
-sessionStorage.removeItem(k);var a=document.querySelector('main a[href="'+p+'"]');if(!a)return;
+sessionStorage.removeItem(k);var q='main a[href="'+p+'"]',a=document.querySelector(q);
+if(!a&&window.feedMore){feedMore();a=document.querySelector(q)}if(!a)return;
 var r=a.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight)a.scrollIntoView({block:'center'})}catch(e){}}
 addEventListener('pageshow',function(e){if(!e.persisted)return;
 if(Date.now()-loadedAt>18e5)location.reload();else toLastRead()});
 (function(){var k='lite-scroll:'+location.pathname,n=performance.getEntriesByType('navigation')[0];
 addEventListener('pagehide',function(){sessionStorage.setItem(k,String(scrollY))});
 if(n&&n.type==='back_forward'){var y=+sessionStorage.getItem(k);history.scrollRestoration='manual';
+if(y&&window.feedMore)feedMore();
 if(y)scrollTo(0,y);addEventListener('load',function(){if(y)scrollTo(0,y);toLastRead()})}})();
 </script>"""
 
@@ -657,6 +667,15 @@ FEED_JUST_IN_PER_OUTLET = 3
 FEED_JUST_IN_HOURS = 6
 FEED_LIMIT = 150
 FEED_SKIP_SECTIONS = re.compile(r"astrology|horoscope", re.I)
+# Keeping the feed fast: it's rebuilt in the background every FEED_WARM_EVERY seconds while someone has
+# opened it in the last FEED_WARM_WHILE_USED seconds, and a visit shows the last build at once (refreshing
+# it behind the scenes) unless that is older than FEED_STALE_LIMIT. A build nobody has waited for yet
+# waits at most FEED_WAIT seconds for the outlets; slower ones join the next build.
+FEED_WARM_EVERY = 240
+FEED_WARM_WHILE_USED = 12 * 3600
+FEED_STALE_LIMIT = 15 * 60
+FEED_WAIT = 4
+FEED_FIRST = 30  # stories drawn with the page; the rest are added as the reader scrolls
 
 
 def outlet_order(sections):
@@ -748,15 +767,26 @@ def feed_item(site, st, big=False, first=False):
 # Marks stories that weren't in the feed the last time it was opened on this device. The "new" set is
 # kept for the tab's session so the badges survive going back and forth between the feed and articles.
 FEED_NEW_JS = """<script>(function(){try{
-var links=[].map.call(document.querySelectorAll('.fitem'),function(a){return a.getAttribute('href')});
+var t=document.getElementById('feed-more'),items=[].slice.call(document.querySelectorAll('.fitem'));
+if(t&&t.content)items=items.concat([].slice.call(t.content.querySelectorAll('.fitem')));
+var links=items.map(function(a){return a.getAttribute('href')});
 var seen=JSON.parse(localStorage.getItem('lite-feed-seen')||'[]'),known={};seen.forEach(function(l){known[l]=1});
 var fresh=seen.length?links.filter(function(l){return !known[l]}):[];
 if(fresh.length)sessionStorage.setItem('lite-feed-new',JSON.stringify(fresh));
 else fresh=JSON.parse(sessionStorage.getItem('lite-feed-new')||'[]');
 var isNew={};fresh.forEach(function(l){isNew[l]=1});
-document.querySelectorAll('.fitem').forEach(function(a){if(isNew[a.getAttribute('href')])a.classList.add('new')});
+items.forEach(function(a){if(isNew[a.getAttribute('href')])a.classList.add('new')});
 localStorage.setItem('lite-feed-seen',JSON.stringify(seen.filter(function(l){return links.indexOf(l)<0})
 .concat(links).slice(-1500)))}catch(e){}})()</script>"""
+
+
+# Stories past the first FEED_FIRST wait in a <template> (not drawn, images not fetched) until the reader
+# scrolls near the end, or until returning to the list needs them to find the last-read story.
+FEED_MORE_JS = """<script>(function(){var t=document.getElementById('feed-more');if(!t)return;
+function more(){if(t.parentNode)t.parentNode.replaceChild(t.content,t)}window.feedMore=more;
+if(!('IntersectionObserver' in window))return more();
+new IntersectionObserver(function(e,o){if(e[0].isIntersecting){o.disconnect();more()}},{rootMargin:'1500px'})
+.observe(document.getElementById('feed-end'))})()</script>"""
 
 
 def render_feed(sites, feed, failed, fetched):
@@ -764,16 +794,21 @@ def render_feed(sites, feed, failed, fetched):
     chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
     parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{feed_switch(True)}</div>',
              f'<nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
+    shown = 0
     for heading, items in feed:
-        parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
-        parts.extend(feed_item(site, st, big=i % 8 == 0, first=heading == feed[0][0] and i == 0)
-                     for i, (site, st) in enumerate(items))
-    parts.append("</div>")
+        for i, (site, st) in enumerate(items):
+            if shown == FEED_FIRST:
+                parts.append('<div id="feed-end"></div><template id="feed-more">')
+            if i == 0:
+                parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
+            parts.append(feed_item(site, st, big=i % 8 == 0, first=shown == 0))
+            shown += 1
+    parts.append("</template></div>" if shown > FEED_FIRST else "</div>")
     if failed:
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
     if not feed:
         parts.append('<p class="err">The feed couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(HOME_JS + FEED_NEW_JS)
+    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
     return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
@@ -945,6 +980,71 @@ def make_handler(sites):
     by_slug = {site.slug: site for site in sites}
     caches = {site.slug: Cache() for site in sites}
     hub_cache = Cache()
+    pool = ThreadPoolExecutor(max_workers=len(sites) + 4, thread_name_prefix="feed")
+    refreshing = threading.Lock()
+    last_feed_visit = [0.0]
+
+    def log(message, *args):
+        sys.stderr.write("[%s] %s\n" % (time.strftime("%d/%b/%Y %H:%M:%S"), message % args))
+
+    def front_data(site):
+        return caches[site.slug].get("front", FRONT_TTL, lambda: {"front": site.front(), "fetched": time.time()})
+
+    def load_front(site):
+        try:
+            return front_data(site)["front"]
+        except Exception as exc:
+            log("feed: %s front failed: %r", site.slug, exc)
+            return None
+
+    def build_feed_now(max_wait=None):
+        """Build the feed from every outlet's front page (loaded in parallel) and cache it. With `max_wait`,
+        outlets still loading after that many seconds are left out; they keep loading for the next build."""
+        futures = [pool.submit(load_front, site) for site in sites]
+        done, pending = wait(futures, timeout=max_wait)
+        fronts = [(site, future.result()) for site, future in zip(sites, futures) if future in done]
+        ok = [(site, front) for site, front in fronts if front]
+        if not ok:
+            raise RuntimeError("no outlet loaded")
+        data = build_feed(ok), [site for site, front in fronts if not front], time.time()
+        # A partial feed is stored as already due for a refresh, so the next visit fills in the gaps.
+        hub_cache.put("feed", data, time.time() - FRONT_TTL if pending else None)
+        return data
+
+    def refresh_in_background():
+        if not refreshing.acquire(blocking=False):
+            return  # a refresh is already running
+
+        def run():
+            try:
+                build_feed_now()
+            except Exception as exc:
+                log("feed refresh failed: %r", exc)
+            finally:
+                refreshing.release()
+        threading.Thread(target=run, daemon=True).start()
+
+    def current_feed():
+        last_feed_visit[0] = time.time()
+        hit = hub_cache.peek("feed")
+        age = time.time() - hit[0] if hit else None
+        if hit and age < FEED_STALE_LIMIT:
+            if age >= FRONT_TTL:
+                refresh_in_background()
+            return hit[1]
+        return build_feed_now(max_wait=FEED_WAIT)
+
+    def keep_feed_warm():
+        """Runs for the life of the server: builds the feed once at start, then keeps it fresh while in use."""
+        first = True
+        while True:
+            if first or time.time() - last_feed_visit[0] < FEED_WARM_WHILE_USED:
+                try:
+                    build_feed_now()
+                except Exception as exc:
+                    log("feed warm-up failed: %r", exc)
+            first = False
+            time.sleep(FEED_WARM_EVERY)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "NewsLite/1.0"
@@ -1011,7 +1111,7 @@ def make_handler(sites):
                 # Not stored for long: the page changes when the feed switch is flipped.
                 if not self.feed_on():
                     return self.send_html(render_landing(sites))
-                return self.respond(None, lambda: render_feed(sites, *self.feed_data()), 0,
+                return self.respond(None, lambda: render_feed(sites, *current_feed()), 0,
                                     "Couldn't load the news feed. Pull to refresh.")
             if path == "/feed":
                 on = urllib.parse.parse_qs(url.query).get("on", ["1"])[0] == "1"
@@ -1052,7 +1152,7 @@ def make_handler(sites):
             self.send_html(render_error(site, "Page not found."), 404)
 
         def front_data(self, site, cache):
-            return cache.get("front", FRONT_TTL, lambda: {"front": site.front(), "fetched": time.time()})
+            return front_data(site)
 
         def front_page(self, site, cache):
             data = self.front_data(site, cache)
@@ -1081,28 +1181,11 @@ def make_handler(sites):
             morsel = cookies.get(FEED_COOKIE)
             return morsel is not None and morsel.value == "1"
 
-        def feed_data(self, ttl=FRONT_TTL):
-            """(feed, outlets that failed to load, when it was built); the outlets' front pages load in parallel."""
-            def load(site):
-                try:
-                    return site, self.front_data(site, caches[site.slug])["front"]
-                except Exception as exc:
-                    self.log_error("feed: %s front failed: %r", site.slug, exc)
-                    return site, None
-
-            def build():
-                with ThreadPoolExecutor(len(sites)) as pool:
-                    fronts = list(pool.map(load, sites))
-                ok = [(site, front) for site, front in fronts if front]
-                if not ok:
-                    raise RuntimeError("no outlet loaded")
-                return build_feed(ok), [site for site, front in fronts if not front], time.time()
-            return hub_cache.get("feed", ttl, build)
-
         def feed_next(self, site, cache, source_path):
             """(outlet name, story) after this article in the news feed as last shown."""
             try:
-                feed = self.feed_data(ttl=3600)[0]
+                hit = hub_cache.peek("feed")  # the feed the reader saw, however old
+                feed = (hit[1] if hit else current_feed())[0]
             except Exception:
                 return None
             here = site.local_link(site.origin + source_path)
@@ -1175,6 +1258,7 @@ def make_handler(sites):
             if not getattr(self, "head_only", False):
                 self.wfile.write(data)
 
+    Handler.keep_feed_warm = staticmethod(keep_feed_warm)
     return Handler
 
 
@@ -1182,7 +1266,9 @@ def serve(sites, host, port):
     """Run the hub (landing page plus every outlet under /<slug>/) until interrupted."""
     if sys.stderr is None:  # pythonw with nowhere to write
         sys.stderr = open(os.devnull, "w")
-    server = ThreadingHTTPServer((host, port), make_handler(sites))
+    handler = make_handler(sites)
+    server = ThreadingHTTPServer((host, port), handler)
+    threading.Thread(target=handler.keep_feed_warm, daemon=True, name="feed-warmer").start()
     server.daemon_threads = True
     print(f"News Lite on http://{host}:{port}/ with {', '.join('/' + s.slug + '/' for s in sites)} "
           f"(PIN lock {'on' if PIN else 'OFF'})", flush=True)
