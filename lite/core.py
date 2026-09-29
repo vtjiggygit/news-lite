@@ -412,6 +412,7 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
 .body blockquote{margin:1.2em 0;padding:2px 0 2px 14px;border-left:3px solid var(--line);color:var(--muted)}
 .body ul,.body ol{padding-left:1.3em}
 .body li{margin-bottom:.4em}
+.body ul:has(> li > img),.body ul:has(> li > figure){list-style:none;padding-left:0}  /* photo galleries */
 .body hr{border:0;border-top:1px solid var(--line);margin:1.8em 30%}
 .body table{border-collapse:collapse;display:block;overflow-x:auto;font-size:15px;margin:1em 0}
 .body td,.body th{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}
