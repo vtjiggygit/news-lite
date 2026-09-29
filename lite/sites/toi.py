@@ -63,7 +63,7 @@ def iter_stories(items):
 def search_title(hl, query):
     """TOI lowercases the matched words it wraps in <i class="tbold">; undo that as best we can."""
     typed = {w.lower(): w for w in query.split()}
-    hl = re.sub(r"<i[^>]*>(.*?)</i>", lambda m: typed.get(m.group(1).lower(), m.group(1)), str(hl or ""))
+    hl = re.sub(r"<i\b[^>]*>(.*?)</i>", lambda m: typed.get(m.group(1).lower(), m.group(1)), str(hl or ""))
     title = plain_text(hl)
     return title[:1].upper() + title[1:]
 
