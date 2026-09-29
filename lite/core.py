@@ -179,21 +179,22 @@ def story(title, link, image="", summary="", published=None, live=False, kicker=
             "published": published, "live": live, "kicker": plain_text(kicker)}
 
 
-def img_url(img, width=400):
-    """The best URL for an <img> (lazy-loading attributes first), or ""."""
+def img_url(img, width=400, base=""):
+    """The best URL for an <img> (lazy-loading attributes first), made absolute against `base`, or ""."""
     if img is None:
         return ""
     url = (img.get("data-src") or img.get("data-lazy-src") or img.get("data-original")
            or srcset_pick(img.get("data-srcset") or img.get("srcset"), width) or img.get("src") or "").strip()
-    return url if url.startswith("https://") and not url.startswith("https://data:") else ""
+    url = urllib.parse.urljoin(base, url) if base and url and not url.startswith("data:") else url
+    return url if url.startswith("https://") else ""
 
 
-def link_stories(root, local_link, min_title=20, skip=()):
+def link_stories(root, local_link, min_title=20, skip=(), base=""):
     """Stories for the article links under `root`, in page order, for pages without structured data.
 
     Each story's title is the longest text of the links to it; its card is the largest ancestor of a link
     that doesn't also hold links to other articles, and gives the image, time and summary. `skip` lists
-    elements (e.g. menus) whose links are ignored.
+    elements (e.g. menus) whose links are ignored; `base` resolves relative image URLs.
     """
     order, found = [], {}
     for a in root.find_all("a", href=True):
@@ -227,7 +228,7 @@ def link_stories(root, local_link, min_title=20, skip=()):
         image, published, summary = "", None, ""
         for a in entry["anchors"]:
             box = card(a, link)
-            image = image or img_url(box.find("img"))
+            image = image or img_url(box.find("img"), base=base)
             time_el = box.find("time")
             published = published or (parse_time(time_el.get("datetime")) if time_el else None)
             if not summary:
