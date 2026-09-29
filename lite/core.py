@@ -47,6 +47,10 @@ class NotAnArticle(Exception):
     """The requested page exists but isn't something the reader can show (a hub page, a video...)."""
 
 
+class NotAvailable(Exception):
+    """The reader can't get this article; the message says why, and the page links to the original."""
+
+
 class Fetcher:
     def __init__(self, per_minute=UPSTREAM_PER_MINUTE):
         self.per_minute = per_minute
@@ -1065,6 +1069,8 @@ def make_handler(sites):
                 body = build()
             except UpstreamBusy:
                 return self.send_html(render_error(site, "Too many requests right now. Try again in a minute."), 429)
+            except NotAvailable as exc:
+                return self.send_html(render_error(site, str(exc), original), 404)
             except NotAnArticle:
                 return self.send_html(render_error(
                     site, f"This link goes to a {site.name} topic or product page, which the reader doesn't show.",
