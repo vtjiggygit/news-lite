@@ -66,10 +66,11 @@ class Fetcher:
                 raise UpstreamBusy()
             self.times.append(now)
 
-    def get(self, url, accept="text/html,application/xhtml+xml"):
+    def get(self, url, accept="text/html,application/xhtml+xml", headers=None):
         self._spend()
         req = urllib.request.Request(url, headers={
-            "User-Agent": UA, "Accept": accept, "Accept-Encoding": "gzip", "Accept-Language": "en-US,en;q=0.9"})
+            "User-Agent": UA, "Accept": accept, "Accept-Encoding": "gzip", "Accept-Language": "en-US,en;q=0.9",
+            **(headers or {})})
         with urllib.request.urlopen(req, timeout=20) as r:
             data = r.read()
             if r.headers.get("Content-Encoding") == "gzip":

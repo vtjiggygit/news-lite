@@ -26,7 +26,7 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | BoardingArea | `/boardingarea/` | WordPress REST API | none |
 | LoyaltyLobby | `/loyaltylobby/` | its RSS feed (full text of the ~14 newest posts) | none |
 | **Seattle** | | | |
-| The Seattle Times | `/seattletimes/` | its RSS feeds: headline, photo and summary; the story opens on seattletimes.com (metered paywall) | none |
+| The Seattle Times | `/seattletimes/` | its RSS feeds (front); full stories with the owner's subscriber login (`seattletimes_cookie` in settings.local.json), else headline + summary + link | "Most Read" |
 | KOMO News | `/komo/` | server-rendered pages | "Trending" |
 | KIRO 7 | `/kiro7/` | Arc Publishing JSON (`Fusion.globalContent`) | "Trending" |
 | FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
@@ -89,7 +89,8 @@ python -m venv .venv
 
 Every page asks for a PIN until the device has entered it once; a signed, HttpOnly (and, behind HTTPS,
 Secure) cookie then remembers the device for 400 days — one PIN entry covers all outlets. The PIN lives
-in `settings.local.json` (not in git): `{"pin": "...", "cookie_key": "<generated>"}`. Changing it signs
+in `settings.local.json` (not in git): `{"pin": "...", "cookie_key": "<generated>"}`; it may also
+hold `seattletimes_cookie`, the subscriber login used only for Seattle Times requests. Changing it signs
 every device out. Five wrong tries from one address lock it out for 15 minutes.
 
 ## Deployment on this PC
