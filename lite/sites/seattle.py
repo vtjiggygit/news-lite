@@ -149,6 +149,16 @@ class Fox13(Site):
             for el in list(more_heading.find_next_siblings()):
                 more.append(el.extract())
             more_heading.decompose()
+        # Photos sit in a div with their caption in a sibling "info" div; make those real captions.
+        for box in body.select("div:has(> img):has(> div.info)"):
+            caption = box.select_one(":scope > div.info").get_text(" ", strip=True)
+            figure = soup.new_tag("figure")
+            figure.append(box.find("img", recursive=False).extract())
+            if caption:
+                figcaption = soup.new_tag("figcaption")
+                figcaption.string = caption
+                figure.append(figcaption)
+            box.replace_with(figure)
         og_image = soup.find("meta", property="og:image")
         return {
             "title": plain_text(ld.get("headline")),

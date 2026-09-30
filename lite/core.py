@@ -178,6 +178,38 @@ def srcset_pick(srcset, target=800):
     return min(candidates, key=lambda c: abs(int(c[1]) - target))[0].lstrip(",")
 
 
+SIZE_SEGMENT = re.compile(r"-?\d[\w-]*")  # folders that are sizes or dates: "2026", "932", "-728x314", "-1200w5"
+SIZE_SUFFIX = re.compile(r"(?:[-_]\d+x\d+|[-_]scaled|@\dx)+$")
+
+
+def image_key(url):
+    """What identifies a photo whatever size it is served at: its file name without size suffixes or
+    extensions, plus the nearest folder that isn't a size or a date ("uploads/stolen-excavator")."""
+    segments = [seg for seg in urllib.parse.urlsplit(url or "").path.lower().split("/") if seg]
+    if not segments:
+        return url or ""
+    stem = SIZE_SUFFIX.sub("", re.sub(r"(?:\.(?:jpe?g|png|webp|gif|avif))+$", "", segments[-1]))
+    folders = [seg for seg in segments[:-1] if not SIZE_SEGMENT.fullmatch(seg)]
+    return "/".join(folders[-1:] + [stem])
+
+
+def without_repeated_lead(body, image):
+    """(body, caption): the body without its copy of the lead photo (whose caption comes back with it)."""
+    if not image or "<img" not in body:
+        return body, ""
+    soup = BeautifulSoup(body, "lxml")
+    key = image_key(image)
+    for img in soup.find_all("img"):
+        if image_key(img.get("src")) == key:
+            figure = img.find_parent("figure")
+            caption = figure.find("figcaption") if figure else None
+            text = caption.get_text(" ", strip=True) if caption else ""
+            (figure or img).decompose()
+            root = soup.body or soup
+            return "".join(str(c) for c in root.contents), text
+    return body, ""
+
+
 def safe_url(url):
     """Percent-encode spaces and non-ASCII characters (e.g. a "©" in an image file name)."""
     return re.sub(r"[^\x21-\x7e]", lambda m: urllib.parse.quote(m.group(0)), url or "")
@@ -305,16 +337,16 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
         if any(m and JUNK_CLASS.search(m) for m in marks):
             el.decompose()
 
-    shown = set()  # some sites repeat each photo at several sizes; keep the first copy
+    shown = set()  # some sites repeat each photo at several sizes; keep the first copy (see image_key)
     for img in root.find_all("img"):
         src = (img.get("data-src") or img.get("data-lazy-src") or img.get("data-original")
                or srcset_pick(img.get("data-srcset") or img.get("srcset")) or img.get("src") or "")
         src = urllib.parse.urljoin(base, src.strip())
         if (not src.startswith(("https://", "http://")) or re.search(r"\.svg(\?|$)|pixel|spacer|1x1|placeholder", src)
-                or src.split("?")[0] in shown):
+                or image_key(src) in shown):
             img.decompose()
             continue
-        shown.add(src.split("?")[0])
+        shown.add(image_key(src))
         img.attrs = {"src": safe_url(src), "alt": plain_text(img.get("alt")), "loading": "lazy"}
 
     for a in root.find_all("a"):
@@ -550,6 +582,10 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
 .lock .pin:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .lock button{width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;background:var(--accent);
   color:#fff;font:inherit;font-size:17px;font-weight:700}
+.swipehint{position:fixed;top:45%;z-index:9;padding:9px 16px;border-radius:999px;background:var(--accent);
+  color:#fff;font-size:16px;font-weight:700;opacity:0;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.swipehint.r{right:14px}
+.swipehint.l{left:14px}
 """
 
 # Go back in history (restoring the list's scroll position) when we came from this site; otherwise the
@@ -584,6 +620,35 @@ if(y)scrollTo(0,y);addEventListener('load',function(){if(y)scrollTo(0,y);toLastR
 LAST_READ_JS = ("<script>try{{sessionStorage.setItem('lite-last:{home}',location.pathname+location.search)}}"
                 "catch(e){{}}</script>")
 NEXT_JS = "location.replace(this.href);return false"
+
+# On an article page on a touch screen: swipe left for the Next story, right to go Back. The page follows
+# the finger a little and a label shows what letting go will do. Ignored for mostly-vertical moves,
+# touches that start at the screen edges (the phone's own back gesture), pinch-zoom or a zoomed-in page,
+# and touches on something that scrolls sideways (wide tables).
+SWIPE_JS = """<script>(function(){
+var nx=document.querySelector('a.nextbtn'),bk=document.querySelector('a.back'),m=document.querySelector('main');
+if(!('ontouchstart' in window)||!m||!(nx||bk))return;
+document.documentElement.style.overscrollBehaviorX='none';  // no browser swipe-navigation on top of ours
+var h=document.createElement('div');h.className='swipehint';document.body.appendChild(h);
+var x0,y0,t0,dx=0,on=false,dead=true;
+function sideways(el){for(;el&&el!==document.body;el=el.parentElement){
+if(el.scrollWidth>el.clientWidth+2&&/auto|scroll/.test(getComputedStyle(el).overflowX))return true}return false}
+function reset(){m.style.transition='transform .18s';m.style.transform='';h.style.opacity=0}
+addEventListener('touchstart',function(e){var t=e.touches[0],v=window.visualViewport;
+dead=e.touches.length>1||(v&&v.scale>1.05)||t.clientX<24||t.clientX>innerWidth-24||sideways(e.target);
+x0=t.clientX;y0=t.clientY;t0=Date.now();dx=0;on=false},{passive:true});
+addEventListener('touchmove',function(e){if(dead)return;if(e.touches.length>1){dead=true;reset();return}
+var t=e.touches[0],dy=t.clientY-y0;dx=t.clientX-x0;
+if(!on){if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){dead=true;return}if(Math.abs(dx)<14)return;on=true}
+var target=dx<0?nx:bk;if(!target){reset();return}
+m.style.transition='none';m.style.transform='translateX('+Math.round(dx*.35)+'px)';
+h.textContent=dx<0?'Next \\u203a':'\\u2039 Back';h.className='swipehint '+(dx<0?'r':'l');
+h.style.opacity=Math.min(1,Math.abs(dx)/100)},{passive:true});
+addEventListener('touchend',function(){if(dead||!on)return;var target=dx<0?nx:bk,
+go=Math.abs(dx)>100||(Math.abs(dx)>60&&Date.now()-t0<300);reset();if(go&&target)target.click()});
+addEventListener('touchcancel',function(){dead=true;reset()});
+addEventListener('pageshow',function(){reset()});
+})()</script>"""
 
 SEARCH_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
                'stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>')
@@ -850,10 +915,12 @@ def render_article(site, a, up_next=None, list_page=None):
         parts.append(f'<p class="dek">{esc(a["dek"])}</p>')
     if meta:
         parts.append(f'<div class="meta">{esc(meta)}</div>')
+    body, lead_caption = without_repeated_lead(a["body"], a.get("image"))
     if a.get("image"):
-        caption = f'<figcaption>{esc(a["caption"])}</figcaption>' if a.get("caption") else ""
+        caption_text = a.get("caption") or lead_caption
+        caption = f'<figcaption>{esc(caption_text)}</figcaption>' if caption_text else ""
         parts.append(f'<figure class="hero"><img src="{esc(safe_url(a["image"]))}" alt="">{caption}</figure>')
-    parts.append(f'<div class="body">{a["body"]}</div>')
+    parts.append(f'<div class="body">{body}</div>')
     next_button = ""
     if up_next:
         section, nxt = up_next
@@ -868,7 +935,7 @@ def render_article(site, a, up_next=None, list_page=None):
     for heading, stories in a.get("related") or []:
         parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
         parts.extend(story_row(st) for st in stories)
-    parts.append(LAST_READ_JS.format(home=list_page or site.home))
+    parts.append(LAST_READ_JS.format(home=list_page or site.home) + SWIPE_JS)
     return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
 
 
