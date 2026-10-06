@@ -815,12 +815,15 @@ def ago(dt):
     return format_time(dt, "%b %d")
 
 
-def feed_item(site, st, big=False, first=False, suffix=FEED_SUFFIX):
+def feed_item(site, st, big=False, first=False, suffix=FEED_SUFFIX, full_time=False):
+    """One story card with its outlet's badge. `full_time` shows the date and time ("Oct 5, 2026 · 6:47 AM")
+    instead of "7h ago"; a story whose outlet gives no date but is on its front page now says so."""
     esc = html.escape
     live = '<span class="live">LIVE</span>' if st["live"] else ""
     source = (f'<span class="src" style="--c:{site.accent}"><i aria-hidden="true">{esc(site.brand[0])}</i>'
               f'{esc(site.name)}</span>')
-    note = " · ".join(x for x in (ago(st["published"]), st.get("kicker")) if x)
+    when = (format_time(st["published"]) or ("On the front page now" if st.get("front_now") else "")) if full_time         else ago(st["published"])
+    note = " · ".join(x for x in (when, st.get("kicker")) if x)
     note = f"<small>{esc(note)}</small>" if note else ""
     href = esc(st["link"] + suffix)
     if big and st["image"]:
@@ -997,7 +1000,7 @@ def render_global_search(sites, query, results=None):
                      + "</p>")
         if not items:
             parts.append('<p class="err">Nothing found. Try fewer or different words.</p>')
-        parts.extend(feed_item(site, st, suffix="") for site, st in items)
+        parts.extend(feed_item(site, st, suffix="", full_time=True) for site, st in items)
     return page_html(None, f"{query} · Search" if query else "Search", "".join(parts), back=True, show_search=False)
 
 
@@ -1181,7 +1184,8 @@ def make_handler(sites):
             front = future.result() if future in done else None
             for _, stories in (front or {}).get("sections") or []:
                 for st in stories:
-                    add(site, st, match_score(st, words), undated=time.time())
+                    add(site, st if st.get("published") else dict(st, front_now=True), match_score(st, words),
+                        undated=time.time())
         slow = []
         for site, future in searches.items():
             try:
