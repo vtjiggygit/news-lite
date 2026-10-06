@@ -974,17 +974,10 @@ def match_score(st, words):
 
 
 def rank_results(found):
-    """found: {link: (score, site, story)} → [(site, story)]: best match first, with a bonus for news from
-    the last few days so this week's story beats an old one with the same words; then newest."""
-    now = time.time()
-
-    def key(item):
-        score, _, st = item
-        when = st["published"].timestamp() if st.get("published") else 0
-        age_days = (now - when) / 86400 if when else 999
-        bonus = 3 if age_days < 1 else 2 if age_days < 3 else 1 if age_days < 10 else 0
-        return (-(score + bonus), -when)
-    return [(site, st) for _, site, st in sorted(found.values(), key=key)][:SEARCH_LIMIT]
+    """found: {link: (score, when, site, story)} → [(site, story)], newest first (better match breaks ties).
+    `when` is the story's time; undated stories from a front page count as current, since they're on it now."""
+    ordered = sorted(found.values(), key=lambda item: (-item[1], -item[0]))
+    return [(site, st) for _, _, site, st in ordered][:SEARCH_LIMIT]
 
 
 def render_global_search(sites, query, results=None):
@@ -1179,15 +1172,16 @@ def make_handler(sites):
         done, _ = wait(list(fronts.values()) + list(searches.values()), timeout=SEARCH_WAIT)
         found = {}
 
-        def add(site, st, score):
+        def add(site, st, score, undated=0):
+            when = st["published"].timestamp() if st.get("published") else undated
             if score and (st["link"] not in found or found[st["link"]][0] < score):
-                found[st["link"]] = (score, site, st)
+                found[st["link"]] = (score, when, site, st)
 
         for site, future in fronts.items():
             front = future.result() if future in done else None
             for _, stories in (front or {}).get("sections") or []:
                 for st in stories:
-                    add(site, st, match_score(st, words))
+                    add(site, st, match_score(st, words), undated=time.time())
         slow = []
         for site, future in searches.items():
             try:

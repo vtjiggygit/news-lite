@@ -37,8 +37,8 @@ On phones, swiping left on an article opens the next story and swiping right goe
 
 **Search** (the magnifier next to "News Lite") looks through the latest stories of every outlet, plus the
 outlets' own searches where they have one (TOI and the WordPress blogs; those outlets also get a search
-of their own). A match needs every word in the headline, summary or section (headline words count most);
-results are ranked by match, with a boost for the last few days' news.
+of their own). A match needs every word in the headline, summary or section (the outlets' own searches also
+look inside articles). Results are newest first; undated stories from front pages count as current.
 "Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
 
 **News feed** (switch at the top of the landing page, off by default, remembered per device in the
