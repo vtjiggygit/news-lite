@@ -17,6 +17,7 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | 9to5Google | `/9to5google/` | WordPress REST API | none |
 | Ars Technica | `/ars/` | server-rendered pages (its API refuses outside requests) | none |
 | The Verge | `/verge/` | Next.js data (front) + article pages | "Related", "More in <section>" |
+| Tom's Hardware | `/tomshardware/` | server-rendered pages; Premium (members-only) stories open on the original | none |
 | GSMArena | `/gsmarena/` | m.gsmarena.com pages; multi-page reviews | "Related", "Recommended" |
 | **Points & travel** | | | |
 | The Points Guy | `/tpg/` | Next.js data; Mobiledoc bodies | related stories / recommended tiles |
@@ -32,6 +33,12 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
 
 Articles have a **Next ›** button and an **Up next** card that follow the outlet's front-page order.
+On phones, swiping left on an article opens the next story and swiping right goes back to the list.
+
+**Search** (the magnifier next to "News Lite") looks through the latest stories of every outlet, plus the
+outlets' own searches where they have one (TOI and the WordPress blogs; those outlets also get a search
+of their own). A match needs every word in the headline, summary or section (headline words count most);
+results are ranked by match, with a boost for the last few days' news.
 "Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
 
 **News feed** (switch at the top of the landing page, off by default, remembered per device in the

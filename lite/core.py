@@ -470,6 +470,7 @@ a{color:inherit;text-decoration:none}
 .updated{color:var(--muted);font-size:13px;white-space:nowrap}
 .icon{display:flex;flex:none;padding:8px;margin:0 -6px;color:var(--fg)}
 .bar .icon:last-child{margin-right:-8px}
+.bar .hubsearch{margin-left:-6px}
 h1.hub{font-size:22px;margin:22px 0 14px}
 .grp{margin:22px 0 10px;color:var(--muted);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
 .hubhead+.grp{margin-top:6px}
@@ -488,11 +489,10 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .switch.on i{background:var(--accent)}
 .switch.on i::after{left:19px}
 @media (prefers-color-scheme:dark){.switch i{background:#444}.switch.on i{background:var(--accent)}}
-.srcs{display:flex;gap:8px;overflow-x:auto;padding:0 16px 6px;margin:0 -16px;scrollbar-width:none}
-.srcs::-webkit-scrollbar{display:none}
-.srcs a{display:flex;align-items:center;gap:7px;flex:none;padding:6px 13px 6px 11px;border-radius:999px;
-  background:var(--card);font-size:14px;font-weight:600}
-.srcs a::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+.srcs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 6px}
+.srcs a{display:flex;align-items:center;gap:5px;flex:none;padding:4px 10px 4px 8px;border-radius:999px;
+  background:var(--card);font-size:13px;font-weight:600}
+.srcs a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
 .fitem{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line)}
 .fitem .fx{flex:1;min-width:0}
 .fitem .src{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:6px}
@@ -667,6 +667,9 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
     home = site.home if site else "/"
     back_link = f'<a class="back" href="{back_to or home}" onclick="{BACK_JS}">‹ Back</a>' if back else ""
     brand = f"{esc(site.brand)} <b>Lite</b>" if site else "News <b>Lite</b>"
+    # On the hub's own pages, search across every outlet sits right next to the name.
+    hub_search = ('<a class="icon hubsearch" href="/search" aria-label="Search all outlets">' + SEARCH_ICON + "</a>"
+                  if not site and show_search else "")
     tools = right
     if site and site.search and show_search:
         tools += f'<a class="icon" href="{home}search" aria-label="Search {esc(site.name)}">{SEARCH_ICON}</a>'
@@ -683,7 +686,7 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 <style>:root{{--accent:{accent};--accent-dark:color-mix(in srgb,{accent} 55%,#fff)}}{CSS}</style>
 <script>addEventListener('error',function(e){{if(e.target.tagName==='IMG')e.target.style.display='none'}},true)</script>
 </head><body>
-<div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a><span class="spacer"></span>{tools}</div>
+<div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
 <main>{content}</main>
 </body></html>"""
 
@@ -812,14 +815,14 @@ def ago(dt):
     return format_time(dt, "%b %d")
 
 
-def feed_item(site, st, big=False, first=False):
+def feed_item(site, st, big=False, first=False, suffix=FEED_SUFFIX):
     esc = html.escape
     live = '<span class="live">LIVE</span>' if st["live"] else ""
     source = (f'<span class="src" style="--c:{site.accent}"><i aria-hidden="true">{esc(site.brand[0])}</i>'
               f'{esc(site.name)}</span>')
     note = " · ".join(x for x in (ago(st["published"]), st.get("kicker")) if x)
     note = f"<small>{esc(note)}</small>" if note else ""
-    href = esc(st["link"] + FEED_SUFFIX)
+    href = esc(st["link"] + suffix)
     if big and st["image"]:
         summary = f'<span class="s">{esc(st["summary"])}</span>' if st["summary"] else ""
         return (f'<a class="fitem big" href="{href}"><img src="{esc(st.get("lead_image") or st["image"])}" alt="" '
@@ -937,6 +940,72 @@ def render_article(site, a, up_next=None, list_page=None):
         parts.extend(story_row(st) for st in stories)
     parts.append(LAST_READ_JS.format(home=list_page or site.home) + SWIPE_JS)
     return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
+
+
+# --------------------------------------------------------------------------- search across every outlet
+
+# Search covers the latest stories of every outlet (their front pages, kept fresh in the background) plus,
+# for outlets with a search of their own (TOI, the WordPress blogs), up to SEARCH_PER_OUTLET of its
+# results. Outlets slower than SEARCH_WAIT seconds are left out of that search.
+SEARCH_WAIT = 4
+SEARCH_PER_OUTLET = 8
+SEARCH_LIMIT = 80
+
+
+def search_words(text):
+    """The words of a query or headline, lowercased; single letters are too common to search for."""
+    return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 1]
+
+
+def match_score(st, words):
+    """How well a story matches: every word must start a word of its headline, summary or section;
+    headline matches count three times. 0 means no match."""
+    title = search_words(st["title"])
+    rest = search_words(st.get("summary", "") + " " + st.get("kicker", ""))
+    score = 0
+    for word in words:
+        if any(t.startswith(word) for t in title):
+            score += 3
+        elif any(t.startswith(word) for t in rest):
+            score += 1
+        else:
+            return 0
+    return score
+
+
+def rank_results(found):
+    """found: {link: (score, site, story)} → [(site, story)]: best match first, with a bonus for news from
+    the last few days so this week's story beats an old one with the same words; then newest."""
+    now = time.time()
+
+    def key(item):
+        score, _, st = item
+        when = st["published"].timestamp() if st.get("published") else 0
+        age_days = (now - when) / 86400 if when else 999
+        bonus = 3 if age_days < 1 else 2 if age_days < 3 else 1 if age_days < 10 else 0
+        return (-(score + bonus), -when)
+    return [(site, st) for _, site, st in sorted(found.values(), key=key)][:SEARCH_LIMIT]
+
+
+def render_global_search(sites, query, results=None):
+    esc = html.escape
+    autofocus = "" if query else " autofocus"
+    parts = [f'<form class="search" action="/search" method="get" role="search">'
+             f'<input type="search" name="q" value="{esc(query)}" placeholder="Search all outlets"'
+             f' aria-label="Search all outlets" enterkeyhint="search" autocomplete="off"{autofocus}>'
+             f'<button type="submit">Search</button></form>']
+    if results is None:
+        parts.append(f'<p class="fnote">Searches the latest stories from all {len(sites)} outlets, plus the full '
+                     f'archives of {", ".join(s.name for s in sites if s.search)}.</p>')
+    else:
+        items = results["items"]
+        parts.append(f'<p class="fnote">{len(items)} {"story" if len(items) == 1 else "stories"} for “{esc(query)}”'
+                     + (f' · couldn’t search {esc(", ".join(s.name for s in results["slow"]))}' if results["slow"] else "")
+                     + "</p>")
+        if not items:
+            parts.append('<p class="err">Nothing found. Try fewer or different words.</p>')
+        parts.extend(feed_item(site, st, suffix="") for site, st in items)
+    return page_html(None, f"{query} · Search" if query else "Search", "".join(parts), back=True, show_search=False)
 
 
 def render_search(site, query, page=1, results=None):
@@ -1102,6 +1171,39 @@ def make_handler(sites):
             return hit[1]
         return build_feed_now(max_wait=FEED_WAIT)
 
+    def search_all(query):
+        """{"items": [(site, story)], "slow": [outlets whose own search didn't answer in time]}."""
+        words = search_words(query)
+        fronts = {site: pool.submit(load_front, site) for site in sites}
+        searches = {site: pool.submit(site.search, query, 1) for site in sites if site.search}
+        done, _ = wait(list(fronts.values()) + list(searches.values()), timeout=SEARCH_WAIT)
+        found = {}
+
+        def add(site, st, score):
+            if score and (st["link"] not in found or found[st["link"]][0] < score):
+                found[st["link"]] = (score, site, st)
+
+        for site, future in fronts.items():
+            front = future.result() if future in done else None
+            for _, stories in (front or {}).get("sections") or []:
+                for st in stories:
+                    add(site, st, match_score(st, words))
+        slow = []
+        for site, future in searches.items():
+            try:
+                results = future.result() if future in done else None
+            except Exception as exc:
+                log("search: %s failed: %r", site.slug, exc)
+                results = None
+            if results is None:
+                slow.append(site)
+                continue
+            for rank, st in enumerate(results["stories"][:SEARCH_PER_OUTLET]):
+                # The outlet's search also looks inside articles, so a result whose headline and summary don't
+                # have the words still counts, as the weakest match.
+                add(site, st, max(match_score(st, words), 1) - rank * 0.01)
+        return {"items": rank_results(found), "slow": slow}
+
     def keep_feed_warm():
         """Runs for the life of the server: builds the feed once at start, then keeps it fresh while in use."""
         first = True
@@ -1181,6 +1283,8 @@ def make_handler(sites):
                     return self.send_html(render_landing(sites))
                 return self.respond(None, lambda: render_feed(sites, *current_feed()), 0,
                                     "Couldn't load the news feed. Pull to refresh.")
+            if path == "/search":
+                return self.global_search(urllib.parse.parse_qs(url.query))
             if path == "/feed":
                 on = urllib.parse.parse_qs(url.query).get("on", ["1"])[0] == "1"
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
@@ -1263,6 +1367,14 @@ def make_handler(sites):
                     nxt_site, nxt = order[i + 1]
                     return nxt_site.name, dict(nxt, link=nxt["link"] + FEED_SUFFIX)
             return None
+
+        def global_search(self, params):
+            query = " ".join(params.get("q", [""])[0].replace("/", " ").split())[:80]
+            if not search_words(query):
+                return self.send_html(render_global_search(sites, query))
+            self.respond(None, lambda: render_global_search(sites, query, hub_cache.get(
+                "search:" + " ".join(search_words(query)), FRONT_TTL, lambda: search_all(query))),
+                300, "Search isn't working right now. Try again in a moment.")
 
         def search_page(self, site, cache, params):
             # "/" would change the meaning of search paths like TOI's /topic/<query>, so it's a word break

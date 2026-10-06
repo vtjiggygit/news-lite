@@ -66,10 +66,25 @@ class Omat(Site):
                 continue
             st = story((post.get("title") or {}).get("rendered"), link, image=featured(post, "medium"),
                        summary=(post.get("excerpt") or {}).get("rendered"),
-                       published=parse_time((post.get("date_gmt") or "") + "Z"), kicker=section_name(link[5:]))
+                       published=parse_time((post.get("date_gmt") or "") + "Z"),
+                       kicker=section_name(link.split("/read", 1)[1]))
             st["lead_image"] = featured(post)
             stories.append(st)
         return {"sections": [("Latest", stories)]}
+
+    def search(self, query, page=1):
+        """OMAAT's own search (WordPress ranks by relevance), 20 posts a page."""
+        posts = self.fetcher.json(f"{API}?search={urllib.parse.quote(query)}&per_page=20&page={page}"
+                                  "&_embed=wp:featuredmedia") or []
+        stories = []
+        for post in posts:
+            link = self.local_link(post.get("link"))
+            if link:
+                stories.append(story((post.get("title") or {}).get("rendered"), link, image=featured(post, "medium"),
+                                     summary=(post.get("excerpt") or {}).get("rendered"),
+                                     published=parse_time((post.get("date_gmt") or "") + "Z"),
+                                     kicker=section_name(link.split("/read", 1)[1])))
+        return {"stories": stories, "more": len(posts) == 20}
 
     def article(self, path):
         slug = [s for s in path.split("/") if s][-1]

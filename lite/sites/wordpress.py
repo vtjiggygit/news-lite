@@ -87,6 +87,13 @@ class WordPress(Site):
                    if st and not (self.front_skip and self.front_skip.search(st["link"]))]
         return {"sections": [("Latest", stories)]}
 
+    def search(self, query, page=1):
+        """The blog's own search (WordPress ranks by relevance), 20 posts a page."""
+        posts = self.fetcher.json(f"{self.api}?search={urllib.parse.quote(query)}&per_page=20&page={page}"
+                                  f"&_embed=author,wp:featuredmedia,wp:term")
+        stories = [st for st in map(self.post_story, posts or []) if st]
+        return {"stories": stories, "more": len(posts or []) == 20}
+
     def article(self, path):
         slug = [s for s in path.split("/") if s][-1]
         posts = self.fetcher.json(f"{self.api}?slug={urllib.parse.quote(slug)}&_embed=author,wp:featuredmedia,wp:term")
