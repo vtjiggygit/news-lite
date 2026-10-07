@@ -33,7 +33,6 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
 
 Articles have a **Next ›** button and an **Up next** card that follow the outlet's front-page order.
-On phones, swiping left on an article opens the next story and swiping right goes back to the list.
 
 **Search** (the magnifier next to "News Lite") looks through the latest stories of every outlet, plus the
 outlets' own searches where they have one (TOI and the WordPress blogs; those outlets also get a search
