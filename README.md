@@ -18,6 +18,8 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | Ars Technica | `/ars/` | server-rendered pages (its API refuses outside requests) | none |
 | The Verge | `/verge/` | Next.js data (front) + article pages | "Related", "More in <section>" |
 | Tom's Hardware | `/tomshardware/` | server-rendered pages; Premium (members-only) stories open on the original | none |
+| PCMag | `/pcmag/` | server-rendered pages; "best" picks and deals kept off the front | "Recommended by Our Editors" |
+| PCWorld | `/pcworld/` | WordPress REST API (posts at /article/<id>/<slug>.html) | none |
 | GSMArena | `/gsmarena/` | m.gsmarena.com pages; multi-page reviews | "Related", "Recommended" |
 | **Points & travel** | | | |
 | The Points Guy | `/tpg/` | Next.js data; Mobiledoc bodies | related stories / recommended tiles |

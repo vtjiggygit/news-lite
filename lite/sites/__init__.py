@@ -9,6 +9,7 @@ from lite.sites.gsmarena import GsmArena
 from lite.sites.loyaltylobby import LoyaltyLobby
 from lite.sites.ndtv import Ndtv
 from lite.sites.omat import Omat
+from lite.sites.pcmag import PcMag
 from lite.sites.seattle import Fox13, Kiro7, Komo
 from lite.sites.seattletimes import SeattleTimes
 from lite.sites.tomshardware import TomsHardware
@@ -16,7 +17,8 @@ from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
 from lite.sites.verge import Verge
 from lite.sites.valnet import AndroidPolice, Xda
-from lite.sites.wp_sites import BoardingArea, FrequentMiler, NineToFiveGoogle, ThriftyTraveler, ViewFromTheWing
+from lite.sites.wp_sites import (BoardingArea, FrequentMiler, NineToFiveGoogle, PcWorld, ThriftyTraveler,
+                                 ViewFromTheWing)
 
-SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, TomsHardware, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
+SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, TomsHardware, PcMag, PcWorld, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
          LoyaltyLobby, BoardingArea, SeattleTimes, Komo, Kiro7, Fox13]

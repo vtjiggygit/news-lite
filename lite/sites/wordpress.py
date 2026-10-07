@@ -71,6 +71,14 @@ class WordPress(Site):
         first = [s for s in parts.path.split("/") if s][0]
         return None if first in NOT_POSTS or first in self.not_posts else parts.path
 
+    def prepare_content(self, content):
+        """A hook for outlets whose post HTML needs adjusting before it's cleaned."""
+        return content
+
+    def post_slug(self, path):
+        """The post's WordPress slug: the last part of its path."""
+        return [s for s in path.split("/") if s][-1]
+
     def post_story(self, post, image_size="medium"):
         link = self.local_link(post.get("link"))
         if not link:
@@ -95,7 +103,7 @@ class WordPress(Site):
         return {"stories": stories, "more": len(posts or []) == 20}
 
     def article(self, path):
-        slug = [s for s in path.split("/") if s][-1]
+        slug = self.post_slug(path)
         posts = self.fetcher.json(f"{self.api}?slug={urllib.parse.quote(slug)}&_embed=author,wp:featuredmedia,wp:term")
         if not posts:
             raise NotAnArticle(path)
@@ -119,7 +127,7 @@ class WordPress(Site):
             "published": post_time(post),
             "image": featured(post, "large"),
             "caption": "",
-            "body": clean_html((post.get("content") or {}).get("rendered") or "", self.origin, self.local_link,
+            "body": clean_html(self.prepare_content((post.get("content") or {}).get("rendered") or ""), self.origin, self.local_link,
                                drop=self.body_drop, junk_text=self.junk_text, strip_text=self.strip_text),
             "source": source,
             "kicker": first_category(post),

@@ -225,9 +225,14 @@ def img_url(img, width=400, base=""):
     if img is None:
         return ""
     url = (img.get("data-src") or img.get("data-lazy-src") or img.get("data-original")
+           or img.get("data-image-loader")
            or srcset_pick(img.get("data-srcset") or img.get("srcset"), width) or img.get("src") or "").strip()
     url = urllib.parse.urljoin(base, url) if base and url and not url.startswith("data:") else url
     return url if url.startswith("https://") else ""
+
+
+# The position number some "most read" lists put inside each link: "2 , US sets new demands..."
+RANK_PREFIX = re.compile(r"^\d{1,2}\s*,\s+")
 
 
 def link_stories(root, local_link, min_title=20, skip=(), base=""):
@@ -246,7 +251,7 @@ def link_stories(root, local_link, min_title=20, skip=(), base=""):
             order.append(link)
             found[link] = {"title": "", "anchors": []}
         found[link]["anchors"].append(a)
-        text = a.get_text(" ", strip=True)
+        text = RANK_PREFIX.sub("", a.get_text(" ", strip=True))
         if len(text) > len(found[link]["title"]):
             found[link]["title"] = text
 
@@ -340,6 +345,7 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
     shown = set()  # some sites repeat each photo at several sizes; keep the first copy (see image_key)
     for img in root.find_all("img"):
         src = (img.get("data-src") or img.get("data-lazy-src") or img.get("data-original")
+               or img.get("data-image-loader")
                or srcset_pick(img.get("data-srcset") or img.get("srcset")) or img.get("src") or "")
         src = urllib.parse.urljoin(base, src.strip())
         if (not src.startswith(("https://", "http://")) or re.search(r"\.svg(\?|$)|pixel|spacer|1x1|placeholder", src)

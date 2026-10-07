@@ -1,6 +1,7 @@
 """Outlets built on the WordPress reader (lite/sites/wordpress.py)."""
 
 import re
+import urllib.parse
 
 from lite.sites.wordpress import WordPress
 
@@ -87,3 +88,38 @@ class BoardingArea(WordPress):
     group = "Points & travel"
     not_posts = frozenset({"blogs", "go", "post-topic", "region", "credit-cards"})
     body_drop = ["[class*=card-offer]", "[class*=apply]", ".wp-block-buttons"]
+
+
+class PcWorld(WordPress):
+    key = "pcworld"
+    slug = "pcworld"
+    name = "PCWorld"
+    brand = "PCWorld"
+    tagline = "PC news, reviews and advice"
+    accent = "#cf2030"
+    origin = "https://www.pcworld.com"
+    group = "Tech"
+    front_count = 60  # deal posts are kept off the front page, and some weeks they're most of the newest
+    # Posts live at /article/<id>/<slug>.html
+    ARTICLE_PATH = re.compile(r"/article/\d+/[a-z0-9-]+\.html")
+    front_skip = re.compile(r"(?:^|[/-])(?:deals?|sale|best|coupons?|discount|prime-day)(?:[/-]|\.html|$)")
+    # Foundry's product boxes ("Price When Reviewed", "Best Prices Today"), deal widgets and newsletter boxes
+    body_drop = ["[class*=product-widget]", "[class*=product-chiclet]", "[class*=wp-block-product]",
+                 "[class*=review-best-price]", "[class*=price-comparison]", "[class*=deal]", "[class*=newsletter]",
+                 "[class*=jwplayer]", "[class*=video]", ".wp-block-buttons"]
+    junk_text = re.compile(r"(?i)^(?:price when reviewed|best prices today|subscribe to (?:our|the) .*newsletter|"
+                           r"this story originally appeared|further reading:)|be sure to subscribe to our")
+
+    def read_path(self, url):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        if parts.netloc in ("www.pcworld.com", "pcworld.com") and self.ARTICLE_PATH.fullmatch(parts.path):
+            return parts.path
+        return None
+
+    def post_slug(self, path):
+        return path.rstrip("/").rsplit("/", 1)[-1].removesuffix(".html")
+
+    def prepare_content(self, content):
+        # Posts are wrapped in a "for-toc" column (it hosts the table of contents), which the cleaner
+        # would otherwise drop along with the whole post as a table of contents.
+        return content.replace(" for-toc", "")
