@@ -101,6 +101,8 @@ class PointsGuy(Site):
     def article(self, path):
         final_url, page = self.fetcher.get(ORIGIN + path)
         props = (next_data(page).get("props") or {}).get("pageProps") or {}
+        if not props:
+            raise RuntimeError(f"TPG sent {path} without its page data")  # shown as "try again", not cached
         if props.get("propsType") != "Article":
             raise NotAnArticle(props.get("propsType"))
         queries = (props.get("dehydratedState") or {}).get("queries") or []

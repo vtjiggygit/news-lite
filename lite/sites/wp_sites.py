@@ -99,7 +99,8 @@ class PcWorld(WordPress):
     accent = "#cf2030"
     origin = "https://www.pcworld.com"
     group = "Tech"
-    front_count = 60  # deal posts are kept off the front page, and some weeks they're most of the newest
+    front_count = 40  # deal posts are kept off the front page, and some weeks they're most of the newest
+    front_embed = "wp:featuredmedia"  # PCWorld's API is slow; authors and categories would double the wait
     # Posts live at /article/<id>/<slug>.html
     ARTICLE_PATH = re.compile(r"/article/\d+/[a-z0-9-]+\.html")
     front_skip = re.compile(r"(?:^|[/-])(?:deals?|sale|best|coupons?|discount|prime-day)(?:[/-]|\.html|$)")

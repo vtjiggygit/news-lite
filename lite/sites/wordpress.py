@@ -54,6 +54,7 @@ class WordPress(Site):
     related_selector = None  # CSS selector of the recommendations block on article pages
     related_heading = "Related"
     front_count = 30
+    front_embed = "author,wp:featuredmedia,wp:term"  # what the front page's API request pulls in with each post
 
     @property
     def api(self):
@@ -90,7 +91,7 @@ class WordPress(Site):
         return st
 
     def front(self):
-        posts = self.fetcher.json(f"{self.api}?per_page={self.front_count}&_embed=author,wp:featuredmedia,wp:term")
+        posts = self.fetcher.json(f"{self.api}?per_page={self.front_count}&_embed={self.front_embed}")
         stories = [st for st in map(self.post_story, posts)
                    if st and not (self.front_skip and self.front_skip.search(st["link"]))]
         return {"sections": [("Latest", stories)]}

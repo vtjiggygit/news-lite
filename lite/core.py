@@ -168,10 +168,11 @@ def ld_json(soup, types):
 def srcset_pick(srcset, target=800):
     """The srcset candidate whose width is closest to `target`.
 
-    Candidates are matched as "URL <n>w" pairs rather than split on commas, because image URLs can
-    themselves contain commas (WordPress: ?resize=300,169).
+    Candidates are matched as "URL <n>w" followed by a comma or the end, rather than split on commas or
+    spaces, because image URLs can themselves contain commas (WordPress: ?resize=300,169) and spaces
+    (a screenshot named "... 2.12.57 PM-768x465.png").
     """
-    candidates = re.findall(r"(\S+)\s+(\d+)w", srcset or "")
+    candidates = re.findall(r"\s*(.+?)\s+(\d+)w\s*(?:,|$)", srcset or "")
     if not candidates:
         first = (srcset or "").strip().split()
         return first[0] if first else None
@@ -185,7 +186,7 @@ SIZE_SUFFIX = re.compile(r"(?:[-_]\d+x\d+|[-_]scaled|@\dx)+$")
 def image_key(url):
     """What identifies a photo whatever size it is served at: its file name without size suffixes or
     extensions, plus the nearest folder that isn't a size or a date ("uploads/stolen-excavator")."""
-    segments = [seg for seg in urllib.parse.urlsplit(url or "").path.lower().split("/") if seg]
+    segments = [seg for seg in urllib.parse.unquote(urllib.parse.urlsplit(url or "").path).lower().split("/") if seg]
     if not segments:
         return url or ""
     stem = SIZE_SUFFIX.sub("", re.sub(r"(?:\.(?:jpe?g|png|webp|gif|avif))+$", "", segments[-1]))
@@ -251,7 +252,8 @@ def link_stories(root, local_link, min_title=20, skip=(), base=""):
             order.append(link)
             found[link] = {"title": "", "anchors": []}
         found[link]["anchors"].append(a)
-        text = RANK_PREFIX.sub("", a.get_text(" ", strip=True))
+        heading = a.find(["h1", "h2", "h3", "h4", "h5"])  # cards whose link also wraps the summary
+        text = RANK_PREFIX.sub("", (heading or a).get_text(" ", strip=True))
         if len(text) > len(found[link]["title"]):
             found[link]["title"] = text
 
@@ -401,6 +403,9 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
         text = el.get_text(" ", strip=True)
         if JUNK_TEXT.match(text) or (junk_text and junk_text.search(text)):
             el.decompose()
+    for figure in root.find_all("figure"):
+        if not figure.find("img"):
+            figure.decompose()  # a caption whose video or embed was removed
     changed = True
     while changed:
         changed = False
@@ -1497,7 +1502,8 @@ def make_handler(sites):
                 return self.send_html(render_error(site, "Too many requests right now. Try again in a minute."), 429)
             except NotAvailable as exc:
                 return self.send_html(render_error(site, str(exc), original), 404)
-            except NotAnArticle:
+            except NotAnArticle as exc:
+                self.log_error("%s: not an article (%s)", self.path, exc)
                 return self.send_html(render_error(
                     site, f"This link goes to a {site.name} topic or product page, which the reader doesn't show.",
                     original), 404)

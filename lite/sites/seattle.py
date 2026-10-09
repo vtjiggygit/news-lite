@@ -116,7 +116,7 @@ class Fox13(Site):
                  "[class*=video]"]
     JUNK = re.compile(r"(?i)^(?:get the latest news|download the free fox|sign up (?:for|to get)|"
                       r"subscribe to fox 13|watch fox 13 news|to get the best local news|follow the fox|"
-                      r"get updates to this story)")
+                      r"get updates to this story|click here for more from)")
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))

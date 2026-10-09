@@ -61,6 +61,8 @@ class GsmArena(Site):
 
     def article(self, path):
         final_url, page = self.fetcher.get(ORIGIN + path)
+        # Some pictures' addresses still carry the site's template placeholder for its image host.
+        page = page.replace("<#BasePicLoc#>", "https://fdn2.gsmarena.com/vv/").replace("&lt;#BasePicLoc#&gt;", "https://fdn2.gsmarena.com/vv/")
         soup = BeautifulSoup(page, "lxml")
         ld = ld_json(soup, {"NewsArticle", "Article"})
         if not ld:  # reviews describe the phone (a Product) with the review nested inside it
