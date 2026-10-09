@@ -83,6 +83,13 @@ Left out everywhere:
 - `lite/sites/*.py`: the outlets. Shared bases are `wordpress.py` (WordPress REST API), `valnet.py`
   (XDA, Android Police) and `seattle.py` (the three stations). The other outlets have one module each.
 
+## JSON API (for the Android app)
+
+Behind the same PIN cookie (`POST /api/unlock` with `pin=` sets it): `/api/outlets`, `/api/feed`,
+`/api/front/<outlet>`, `/api/article?link=/<outlet>/read/<path>[&from=feed]` (the article with its related
+stories and Up next story), `/api/search?q=` (all outlets) or `?q=&outlet=<slug>&page=` (one outlet). The
+app lives in `../2026-10-08-news-lite-android`.
+
 ## Run locally
 
 ```
