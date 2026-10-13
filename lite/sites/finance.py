@@ -118,8 +118,8 @@ class MotleyFool(_HtmlOutlet):
     tagline = "Stock analysis and investing ideas"
     accent = "#3d7a2a"
     origin = "https://www.fool.com"
-    # Articles: /<section>/<yyyy>/<mm>/<dd>/<slug>/
-    article_path = re.compile(r"/[a-z0-9-]+/\d{4}/\d{2}/\d{2}/[a-z0-9-]+/?")
+    # Articles: /<section>[/<subsection>]/<yyyy>/<mm>/<dd>/<slug>/
+    article_path = re.compile(r"/[a-z0-9-]+(?:/[a-z0-9-]+)?/\d{4}/\d{2}/\d{2}/[a-z0-9-]+/?")
     BODY_DROP = ["[class*=pitch]", "[class*=promo]", "[class*=interad]", "[class*=newsletter]", "[class*=disclosure]",
                  "[class*=company-card]", "[class*=ticker-]", "[class*=video]", "[class*=article-pitch]"]
     JUNK = re.compile(r"(?i)^(?:should you (?:invest|buy)|before you buy stock in|stock advisor (?:returns|provides)|"
