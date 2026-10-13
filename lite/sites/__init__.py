@@ -10,7 +10,7 @@ from lite.sites.bbc import Bbc
 from lite.sites.cnet import Cnet
 from lite.sites.guardian import Guardian
 from lite.sites.gsmarena import GsmArena
-from lite.sites.finance import MotleyFool, Stocktwits, YahooFinance
+from lite.sites.finance import MotleyFool, Stocktwits, Trefis, YahooFinance
 from lite.sites.loyaltylobby import LoyaltyLobby, TheStreet
 from lite.sites.ndtv import Ndtv
 from lite.sites.omat import Omat
@@ -27,4 +27,4 @@ from lite.sites.wp_sites import (BoardingArea, FrequentMiler, NineToFiveGoogle, 
 
 SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, TomsHardware, PcMag, PcWorld, PointsGuy, Omat, FrequentMiler, ViewFromTheWing,
          LoyaltyLobby, BoardingArea, SeattleTimes, Komo, Kiro7, Fox13,
-         YahooFinance, Stocktwits, MotleyFool, TheStreet, WallSt247]
+         YahooFinance, Stocktwits, MotleyFool, TheStreet, Trefis, WallSt247]

@@ -165,14 +165,17 @@ class Trefis(HtmlOutlet):
     tagline = "Stock analysis and valuation"
     accent = "#1c6fb5"
     origin = "https://www.trefis.com"
-    # Articles: /articles/<id>/<slug>/<yyyy-mm-dd>
-    article_path = re.compile(r"/articles/\d+/[a-z0-9-]+/\d{4}-\d{2}-\d{2}/?")
+    # Articles: [/stock/<ticker>]/articles/<id>/<slug>/<yyyy-mm-dd>
+    article_path = re.compile(r"(?:/stock/[a-z0-9.-]+)?/articles/\d+/[a-z0-9-]+/\d{4}-\d{2}-\d{2}/?")
     BODY_DROP = ["[class*=subscribe]", "[class*=signup]", "[class*=promo]", "[class*=newsletter]", "[class*=share]"]
-    JUNK = re.compile(r"(?i)^(?:invest with trefis|trefis high quality portfolio|see all trefis|"
-                      r"you may also like|related:|sign up for)")
+    # Its closing pitch for the paid "High Quality Portfolio"
+    JUNK = re.compile(r"(?i)^(?:invest with trefis|see all trefis|you may also like|related:|sign up for|"
+                      r"our purpose is to inform you|there is a smarter approach)|trefis high quality \(hq\) portfolio|"
+                      r"the hq portfolio is the place")
 
     def front(self):
-        soup = BeautifulSoup(self.fetcher.get(self.origin + "/")[1], "lxml")
+        # The homepage draws its lists with JavaScript; /articles has them in the page.
+        soup = BeautifulSoup(self.fetcher.get(self.origin + "/articles")[1], "lxml")
         stories = link_stories(soup.body or soup, self.local_link, skip=soup.find_all(["nav", "footer", "header"]), base=self.origin)
         return {"sections": [("Latest", stories)]} if stories else {"sections": []}
 
