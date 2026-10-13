@@ -124,3 +124,20 @@ class PcWorld(WordPress):
         # Posts are wrapped in a "for-toc" column (it hosts the table of contents), which the cleaner
         # would otherwise drop along with the whole post as a table of contents.
         return content.replace(" for-toc", "")
+
+
+class WallSt247(WordPress):
+    key = "247wallst"
+    slug = "247wallst"
+    name = "24/7 Wall St."
+    brand = "24/7 Wall St."
+    tagline = "Investing, ETFs and personal finance"
+    accent = "#b5121b"
+    origin = "https://247wallst.com"
+    group = "Finance"
+    front_skip = DEALS
+    body_drop = ["[class*=sponsored]", "[class*=promo]", "[class*=newsletter]", "[class*=offer]", "[class*=ad-]",
+                 "[class*=smartasset]", ".wp-block-buttons"]
+    junk_text = re.compile(r"(?i)^(?:sponsored:|the post .* appeared first|get our free|"
+                           r"want to retire early|take this quiz|find a qualified financial advisor|"
+                           r"\(sponsor\)|data sources:)")

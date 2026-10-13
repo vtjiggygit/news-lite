@@ -13,7 +13,7 @@ from lite.core import NotAnArticle, Site, clean_html, ld_json, parse_time, plain
 NOT_POSTS = {"category", "tag", "tags", "author", "page", "wp-content", "wp-json", "wp-admin", "feed", "search",
              "about", "contact", "privacy-policy", "terms", "advertise", "topics", "topic", "newsletter"}
 # A post's last path segment is a slug of three or more words.
-POST_PATH = re.compile(r"/(?:[a-z0-9-]+/){0,4}[a-z0-9]+(?:-[a-z0-9]+){2,}/?")
+POST_PATH = re.compile(r"/(?:[a-z0-9-]+/){0,6}[a-z0-9]+(?:-[a-z0-9]+){2,}/?")
 RELATED_LIMIT = 8
 
 

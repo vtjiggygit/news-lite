@@ -1,8 +1,9 @@
-"""LoyaltyLobby, read from its RSS feed (/feed/), which carries the full text of its latest posts.
+"""Outlets read only from their RSS feeds: their article pages answer automated requests with a bot challenge,
+but they serve a full-text feed openly to feed readers. Such an outlet shows what its feed has (its newest
+posts); older links open on the original site. Feeds carry no recommendations, so there are no related lists.
 
-The site's pages answer automated requests with a Cloudflare bot challenge, but it serves the feed openly
-to feed readers, so this outlet shows what the feed has: about the 14 newest posts. Older posts link to the
-original site. The feed has no recommendations, so there is no related section.
+- LoyaltyLobby (Cloudflare challenge on its pages; /feed/ has the ~14 newest posts)
+- TheStreet (DataDome on its pages; /.rss/full/ has the 50 newest stories)
 """
 
 import re
@@ -16,13 +17,8 @@ from bs4 import BeautifulSoup
 
 from lite.core import FRONT_TTL, NotAvailable, Site, clean_html, plain_text, story
 
-ORIGIN = "https://loyaltylobby.com"
-FEED = ORIGIN + "/feed/"
-NS = {"content": "http://purl.org/rss/1.0/modules/content/", "dc": "http://purl.org/dc/elements/1.1/"}
-POST_PATH = re.compile(r"/\d{4}/\d{2}/\d{2}/[a-z0-9-]+/?")
-BODY_DROP = ["[class*=wp-block-buttons]", "[class*=apply]"]
-# Feed footers: "The post … appeared first on LoyaltyLobby."
-JUNK = re.compile(r"(?i)appeared first on loyaltylobby|^related posts:")
+NS = {"content": "http://purl.org/rss/1.0/modules/content/", "dc": "http://purl.org/dc/elements/1.1/",
+      "media": "http://search.yahoo.com/mrss/"}
 
 
 def first_image(content):
@@ -30,15 +26,11 @@ def first_image(content):
     return (img.get("src") or "") if img else ""
 
 
-class LoyaltyLobby(Site):
-    key = "loyaltylobby"
-    slug = "loyaltylobby"
-    name = "LoyaltyLobby"
-    brand = "LoyaltyLobby"
-    tagline = "Hotel and airline loyalty news"
-    accent = "#b8322a"
-    origin = ORIGIN
-    group = "Points & travel"
+class FeedOnlySite(Site):
+    feed_url = ""
+    post_path = re.compile(r"/.+")  # paths of the outlet's articles
+    body_drop = ()
+    junk_text = None
 
     def __init__(self):
         super().__init__()
@@ -46,9 +38,14 @@ class LoyaltyLobby(Site):
         self.posts = {}      # source path -> the feed item's fields
         self.loaded = 0
 
+    @property
+    def hosts(self):
+        host = urllib.parse.urlsplit(self.origin).netloc
+        return {host, host.removeprefix("www."), "www." + host.removeprefix("www.")}
+
     def read_path(self, url):
-        parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
-        if parts.netloc in ("loyaltylobby.com", "www.loyaltylobby.com") and POST_PATH.fullmatch(parts.path):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        if parts.netloc in self.hosts and self.post_path.fullmatch(parts.path):
             return parts.path
         return None
 
@@ -57,7 +54,7 @@ class LoyaltyLobby(Site):
         with self.lock:
             if time.time() - self.loaded < FRONT_TTL and self.posts:
                 return list(self.posts.values())
-        xml = self.fetcher.get(FEED, accept="application/rss+xml, application/xml;q=0.9, */*;q=0.8")[1]
+        xml = self.fetcher.get(self.feed_url, accept="application/rss+xml, application/xml;q=0.9, */*;q=0.8")[1]
         posts = {}
         for item in ET.fromstring(xml).findall("./channel/item"):
             path = self.read_path(item.findtext("link"))
@@ -69,20 +66,28 @@ class LoyaltyLobby(Site):
             except (TypeError, ValueError):
                 published = None
             categories = [c.text for c in item.findall("category") if c.text]
+            media = item.find("media:content", NS)
+            if media is None:
+                media = item.find("enclosure")
+            image = first_image(content) or (media.get("url") if media is not None else "") or ""
             posts[path] = {"path": path, "title": plain_text(item.findtext("title")), "content": content,
                            "summary": plain_text(item.findtext("description")).removesuffix("[…]").strip(),
-                           "byline": plain_text(item.findtext("dc:creator", namespaces=NS)),
+                           "byline": plain_text(item.findtext("dc:creator", namespaces=NS) or item.findtext("author")),
                            "published": published, "kicker": categories[0] if categories else "",
-                           "image": first_image(content)}
+                           "image": image, "image_in_body": bool(first_image(content))}
         with self.lock:
             self.posts.update(posts)  # keep older posts we've seen, so links from the list keep working
             self.loaded = time.time()
             return [self.posts[p] for p in posts]
 
+    front_skip = None  # regex for post paths kept off the front page
+
     def front(self):
         stories = []
         for post in self.feed():
-            st = story(post["title"], self.local_link(ORIGIN + post["path"]), image=post["image"],
+            if self.front_skip and self.front_skip.search(post["path"]):
+                continue
+            st = story(post["title"], self.local_link(self.origin + post["path"]), image=post["image"],
                        summary=post["summary"], published=post["published"], kicker=post["kicker"])
             st["lead_image"] = post["image"]
             stories.append(st)
@@ -96,17 +101,51 @@ class LoyaltyLobby(Site):
             with self.lock:
                 post = self.posts.get(path)
         if post is None:
-            raise NotAvailable("LoyaltyLobby only shares its newest posts with readers like this one, "
+            raise NotAvailable(f"{self.name} only shares its newest stories with readers like this one, "
                                "and this one isn't among them.")
         return {
             "title": post["title"],
             "dek": "",
             "byline": post["byline"],
             "published": post["published"],
-            "image": "",  # the post's first photo is already at the top of its body
+            "image": "" if post["image_in_body"] else post["image"],
             "caption": "",
-            "body": clean_html(post["content"], ORIGIN, self.local_link, drop=BODY_DROP, junk_text=JUNK),
-            "source": ORIGIN + path,
+            "body": clean_html(post["content"], self.origin, self.local_link, drop=self.body_drop,
+                               junk_text=self.junk_text),
+            "source": self.origin + path,
             "kicker": post["kicker"],
             "related": [],
         }
+
+
+class LoyaltyLobby(FeedOnlySite):
+    key = "loyaltylobby"
+    slug = "loyaltylobby"
+    name = "LoyaltyLobby"
+    brand = "LoyaltyLobby"
+    tagline = "Hotel and airline loyalty news"
+    accent = "#b8322a"
+    origin = "https://loyaltylobby.com"
+    group = "Points & travel"
+    feed_url = origin + "/feed/"
+    post_path = re.compile(r"/\d{4}/\d{2}/\d{2}/[a-z0-9-]+/?")
+    body_drop = ["[class*=wp-block-buttons]", "[class*=apply]"]
+    # Feed footers: "The post … appeared first on LoyaltyLobby."
+    junk_text = re.compile(r"(?i)appeared first on loyaltylobby|^related posts:")
+
+
+class TheStreet(FeedOnlySite):
+    key = "thestreet"
+    slug = "thestreet"
+    name = "TheStreet"
+    brand = "TheStreet"
+    tagline = "Markets and investing news (newest stories)"
+    accent = "#0a7d3e"
+    origin = "https://www.thestreet.com"
+    group = "Finance"
+    feed_url = origin + "/.rss/full/"
+    front_skip = re.compile(r"^/deals/")  # shopping deals
+    # Stories: /<section>[/<subsection>]/<slug>; section index pages have a single part
+    post_path = re.compile(r"/[a-z0-9-]+(?:/[a-z0-9-]+)*/[a-z0-9]+(?:-[a-z0-9]+){2,}")
+    body_drop = ["[class*=newsletter]", "[class*=related]", "[class*=video]"]
+    junk_text = re.compile(r"(?i)^(?:related:|sign up for|get the latest|this story was originally published)")

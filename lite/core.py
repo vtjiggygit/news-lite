@@ -1110,6 +1110,23 @@ def make_handler(sites):
 
     def next_site(link):
         return by_slug.get(link.lstrip("/").split("/", 1)[0])
+
+    def resolve_link(target):
+        """Where /go/<url> sends the reader: the reader page of the outlet that can show that article; the
+        article itself when it's on an outlet's site but isn't a page the reader shows; else None."""
+        target = urllib.parse.unquote(target) if target.startswith(("http%3A", "https%3A")) else target
+        target = re.sub(r"^(https?):/+", r"\1://", target.strip())  # proxies may squash "//" in a path
+        parts = urllib.parse.urlsplit(target)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return None
+        # Tracking parameters (Yahoo's ?.tsrc=rss, utm_*) mean nothing to the reader.
+        query = urllib.parse.urlencode([(k, v) for k, v in urllib.parse.parse_qsl(parts.query)
+                                        if not (k.startswith("utm_") or k in (".tsrc", "tsrc", "ncid", "guccounter"))])
+        clean = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+        for site in sites:
+            if site.read_path(clean):
+                return site.local_link(clean)
+        return clean  # no outlet reads this page: open the original
     pool = ThreadPoolExecutor(max_workers=len(sites) + 4, thread_name_prefix="feed")
     refreshing = threading.Lock()
     last_feed_visit = [0.0]
@@ -1292,6 +1309,13 @@ def make_handler(sites):
                                     "Couldn't load the news feed. Pull to refresh.")
             if path == "/search":
                 return self.global_search(urllib.parse.parse_qs(url.query))
+            if path.startswith("/go/") or path == "/go":
+                # /go/<article URL> (or /go?url=...): open any article in the reader that handles its site.
+                target = self.path[len("/go/"):] if path.startswith("/go/") else \
+                    urllib.parse.parse_qs(url.query).get("url", [""])[0]
+                link = resolve_link(target)
+                return self.redirect(link) if link else self.send_html(
+                    render_error(None, "That isn't a web address News Lite can open."), 400)
             if path == "/feed":
                 on = urllib.parse.parse_qs(url.query).get("on", ["1"])[0] == "1"
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
