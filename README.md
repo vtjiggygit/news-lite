@@ -24,7 +24,7 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | **Points & travel** | | | |
 | The Points Guy | `/tpg/` | Next.js data; Mobiledoc bodies | related stories / recommended tiles |
 | One Mile at a Time | `/omaat/` | WordPress REST API | none |
-| Frequent Miler, Thrifty Traveler | `/frequentmiler/`, `/thrifty/` | WordPress REST API + article page | the page's related-posts block |
+| Frequent Miler | `/frequentmiler/` | WordPress REST API + article page | the page's related-posts block |
 | View from the Wing | `/vftw/` | WordPress REST API | Jetpack related posts |
 | BoardingArea | `/boardingarea/` | WordPress REST API | none |
 | LoyaltyLobby | `/loyaltylobby/` | its RSS feed (full text of the ~14 newest posts) | none |
