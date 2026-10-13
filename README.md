@@ -28,6 +28,13 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | View from the Wing | `/vftw/` | WordPress REST API | Jetpack related posts |
 | BoardingArea | `/boardingarea/` | WordPress REST API | none |
 | LoyaltyLobby | `/loyaltylobby/` | its RSS feed (full text of the ~14 newest posts) | none |
+| **Finance** | | | |
+| Yahoo Finance | `/yahoofinance/` | latest-news page + article pages; partner teasers link out | none (loaded by JavaScript) |
+| Stocktwits | `/stocktwits/` | the Next.js data its pages embed | its related articles |
+| The Motley Fool | `/fool/` | Investing News page + article pages | none |
+| TheStreet | `/thestreet/` | its open full-text RSS feed (pages are behind DataDome): the 50 newest stories | none |
+| Trefis | `/trefis/` | /articles + article pages (without the portfolio pitch) | none |
+| 24/7 Wall St. | `/247wallst/` | WordPress REST API | none |
 | **Seattle** | | | |
 | The Seattle Times | `/seattletimes/` | its RSS feeds (front); full stories with the owner's subscriber login (`seattletimes_cookie` in settings.local.json), else headline + summary + link | "Most Read" |
 | KOMO News | `/komo/` | server-rendered pages | "Trending" |
@@ -58,8 +65,17 @@ used it in the last 12 hours, so opening it never waits on the outlets. If the l
 15 minutes (the server sat idle), the visit waits at most 4 seconds and leaves slower outlets for the next
 build.
 
+**Opening any link: `/go/<article URL>`** (used by Classic Finance's news). It redirects to the reader page
+of the outlet that handles the article (`/go/https://finance.yahoo.com/...` → `/yahoofinance/read/...`),
+dropping tracking parameters. A page on an outlet's site that its reader doesn't show opens the original.
+Sites without an outlet go to the general reader (`/web/read/<host>/<path>`, unlisted): the page's
+schema.org data plus its main block of paragraphs. It shows nothing marked as not free to read, and it only
+fetches public addresses (redirects included).
+
 Not included:
 - AP News: apnews.com answers every automated request with a Cloudflare bot challenge.
+- Thrifty Traveler (since 2026-10-12): bot challenge on its pages, API and feed switched off. Its links open
+  on its own site.
 - LoyaltyLobby's pages have the same challenge, but it serves its RSS feed openly. So only posts
   still in that feed can be read here; older links go to the original.
 - BBC sport pages, NDTV videos, live blogs and sports.ndtv.com link to the original.

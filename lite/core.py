@@ -432,6 +432,7 @@ class Site:
     accent = "#c1121f"  # accent colour (light mode); dark mode gets a lighter mix
     origin = ""         # "https://www.theguardian.com"
     group = "News"      # landing-page heading the outlet is listed under
+    hidden = False      # True for readers that aren't outlets (the general reader): not listed, no feed or search
     search = None       # optional: search(query, page) -> {"stories": [story], "more": bool}
 
     def __init__(self):
@@ -453,6 +454,10 @@ class Site:
     def read_path(self, url):
         """The source-site path of a URL the reader can show (an article on this site), else None."""
         raise NotImplementedError
+
+    def original(self, source_path):
+        """The article's address on its own site, from the path after /<slug>/read."""
+        return self.origin + source_path
 
     def local_link(self, url):
         """Our link for a URL on this site that the reader can show, else None."""
@@ -1105,7 +1110,9 @@ def story_json(st, site):
 def make_handler(sites):
     """One handler for the whole hub: "/" lists the outlets, "/<slug>/..." belongs to that outlet."""
     by_slug = {site.slug: site for site in sites}
-    caches = {site.slug: Cache() for site in sites}
+    every_site = sites
+    sites = [site for site in sites if not site.hidden]  # listed outlets: landing page, feed, search, API
+    caches = {site.slug: Cache() for site in every_site}
     hub_cache = Cache()
 
     def next_site(link):
@@ -1126,7 +1133,22 @@ def make_handler(sites):
         for site in sites:
             if site.read_path(clean):
                 return site.local_link(clean)
-        return clean  # no outlet reads this page: open the original
+        host = parts.hostname.lower().removeprefix("www.")
+        if any(urllib.parse.urlsplit(site.origin).hostname.lower().removeprefix("www.") == host for site in sites):
+            return clean  # a page on an outlet's site that its reader doesn't show (a quote page, a hub): the original
+        general = by_slug.get("web")
+        return general.local_link(clean) if general and general.read_path(clean) else clean
+
+    def outlet_link(url):
+        """The reader link for an article a listed outlet handles, else None (for links inside general articles)."""
+        for site in sites:
+            if site.read_path(url):
+                return site.local_link(url)
+        return None
+
+    for site in every_site:
+        if site.hidden:
+            site.outlet_link = staticmethod(outlet_link)
     pool = ThreadPoolExecutor(max_workers=len(sites) + 4, thread_name_prefix="feed")
     refreshing = threading.Lock()
     last_feed_visit = [0.0]
@@ -1330,6 +1352,8 @@ def make_handler(sites):
             site = by_slug.get(slug)
             if site is None:
                 return self.send_html(render_error(None, "Page not found."), 404)
+            if site.hidden and not rest.startswith("read/"):
+                return self.redirect("/")
             if path == f"/{slug}":
                 return self.redirect(site.home)
             cache = caches[slug]
@@ -1339,7 +1363,7 @@ def make_handler(sites):
                                     "Couldn't load the front page. Pull to refresh.")
             if rest.startswith("/read/"):
                 source_path = rest[len("/read"):]
-                original = site.origin + source_path
+                original = site.original(source_path)
                 if not site.read_path(original):
                     return self.send_html(render_error(site, "That link isn't supported.", original), 404)
                 live = bool(LIVE_PATH.search(source_path))
@@ -1417,7 +1441,7 @@ def make_handler(sites):
             if site is None or not rest.startswith("read/"):
                 return self.send_json({"error": "That link isn't supported."}, 404)
             source_path = rest[len("read"):]
-            original = site.origin + source_path
+            original = site.original(source_path)
             if not site.read_path(original):
                 return self.send_json({"error": "That link isn't supported.", "original": original}, 404)
             cache = caches[slug]

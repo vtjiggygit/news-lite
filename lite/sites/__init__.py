@@ -21,10 +21,12 @@ from lite.sites.tomshardware import TomsHardware
 from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
 from lite.sites.verge import Verge
+from lite.sites.web import Web
 from lite.sites.valnet import AndroidPolice, Xda
 from lite.sites.wp_sites import (BoardingArea, FrequentMiler, NineToFiveGoogle, PcWorld,
                                  ViewFromTheWing, WallSt247)
 
 SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, TomsHardware, PcMag, PcWorld, PointsGuy, Omat, FrequentMiler, ViewFromTheWing,
          LoyaltyLobby, BoardingArea, SeattleTimes, Komo, Kiro7, Fox13,
-         YahooFinance, Stocktwits, MotleyFool, TheStreet, Trefis, WallSt247]
+         YahooFinance, Stocktwits, MotleyFool, TheStreet, Trefis, WallSt247,
+         Web]  # the general reader for /go/ links to sites without an outlet (not listed)
