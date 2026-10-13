@@ -27,7 +27,8 @@ def ld_fields(ld):
         image if isinstance(image, str) and image.startswith("https://") else ""
 
 
-class _HtmlOutlet(Site):
+class HtmlOutlet(Site):
+    """An outlet read from its pages: articles match `article_path` on the outlet's own host."""
     group = "Finance"
     article_path = re.compile(r"/.+")
 
@@ -58,7 +59,7 @@ class _HtmlOutlet(Site):
 
 # ------------------------------------------------------------------------------------------------ Yahoo Finance
 
-class YahooFinance(_HtmlOutlet):
+class YahooFinance(HtmlOutlet):
     key = "yahoofinance"
     slug = "yahoofinance"
     name = "Yahoo Finance"
@@ -110,7 +111,7 @@ class YahooFinance(_HtmlOutlet):
 
 # ------------------------------------------------------------------------------------------------ The Motley Fool
 
-class MotleyFool(_HtmlOutlet):
+class MotleyFool(HtmlOutlet):
     key = "fool"
     slug = "fool"
     name = "The Motley Fool"
@@ -156,7 +157,7 @@ class MotleyFool(_HtmlOutlet):
 
 # ------------------------------------------------------------------------------------------------ Trefis
 
-class Trefis(_HtmlOutlet):
+class Trefis(HtmlOutlet):
     key = "trefis"
     slug = "trefis"
     name = "Trefis"
@@ -199,7 +200,7 @@ class Trefis(_HtmlOutlet):
 
 # ------------------------------------------------------------------------------------------------ Stocktwits
 
-class Stocktwits(_HtmlOutlet):
+class Stocktwits(HtmlOutlet):
     key = "stocktwits"
     slug = "stocktwits"
     name = "Stocktwits"

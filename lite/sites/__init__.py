@@ -1,4 +1,8 @@
-"""The outlets, in the order the landing page lists them (grouped by their `group`)."""
+"""The outlets, in the order the landing page lists them (grouped by their `group`).
+
+Not listed: Thrifty Traveler (since 2026-10-12 it answers automated requests with a bot challenge and has
+switched off its API and feed; its reader stays in wp_sites.py) and AP News (bot challenge throughout).
+"""
 
 from lite.sites.aljazeera import AlJazeera
 from lite.sites.ars import ArsTechnica
@@ -18,9 +22,9 @@ from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
 from lite.sites.verge import Verge
 from lite.sites.valnet import AndroidPolice, Xda
-from lite.sites.wp_sites import (BoardingArea, FrequentMiler, NineToFiveGoogle, PcWorld, ThriftyTraveler,
+from lite.sites.wp_sites import (BoardingArea, FrequentMiler, NineToFiveGoogle, PcWorld,
                                  ViewFromTheWing, WallSt247)
 
-SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, TomsHardware, PcMag, PcWorld, PointsGuy, Omat, FrequentMiler, ThriftyTraveler, ViewFromTheWing,
+SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, TomsHardware, PcMag, PcWorld, PointsGuy, Omat, FrequentMiler, ViewFromTheWing,
          LoyaltyLobby, BoardingArea, SeattleTimes, Komo, Kiro7, Fox13,
          YahooFinance, Stocktwits, MotleyFool, TheStreet, WallSt247]

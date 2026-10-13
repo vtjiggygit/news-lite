@@ -3,6 +3,10 @@
 import re
 import urllib.parse
 
+from bs4 import BeautifulSoup
+
+from lite.core import NotAnArticle, clean_html, ld_json, link_stories, plain_text
+from lite.sites.finance import HtmlOutlet, ld_fields
 from lite.sites.wordpress import WordPress
 
 # Deal round-ups and "on sale" posts are readable but kept off front pages, like CNET's.
@@ -43,7 +47,9 @@ class FrequentMiler(WordPress):
     related_selector = ".td_block_related_posts"
 
 
-class ThriftyTraveler(WordPress):
+class ThriftyTraveler(HtmlOutlet):
+    """Read from its pages (its WordPress API and RSS feed were switched off in October 2026). Not listed for
+    now: most of its pages now answer automated requests with a bot challenge, which isn't worked around."""
     key = "thriftytraveler"
     slug = "thrifty"
     name = "Thrifty Traveler"
@@ -52,15 +58,43 @@ class ThriftyTraveler(WordPress):
     accent = "#e8562a"
     origin = "https://thriftytraveler.com"
     group = "Points & travel"
-    not_posts = frozenset({"premium", "credit-cards", "go", "guides-index", "podcast", "shop"})
-    front_skip = re.compile(r"/read/newsletters/")  # emailed digests of the posts already on the list
-    body_drop = [".sh-quidget-markup", "[class*=card-offer]", "[class*=apply]", ".wp-block-buttons",
-                 "[class*=premium-cta]", "[class*=upsell]"]
-    junk_text = re.compile(r"(?i)^(?:read (?:our|more):|learn more about thrifty traveler premium|"
-                           r"get (?:alerts|deals) like this|sign up for thrifty traveler premium|"
-                           r"want to get (?:deals|alerts))")
-    related_selector = ".related-content"
+    # Posts: /<section>[/<subsection>]/<slug>/ (news, deals, guides, reviews; not the newsletter digests)
+    article_path = re.compile(r"/(?:news|deals|guides|reviews|podcasts)(?:/[a-z0-9-]+)?/[a-z0-9]+(?:-[a-z0-9]+)+/?")
+    BODY_DROP = [".sh-quidget-markup", "[class*=card-offer]", "[class*=apply]", ".wp-block-buttons",
+                 "[class*=premium-cta]", "[class*=upsell]", ".related-content", "[class*=comment]"]
+    JUNK = re.compile(r"(?i)^(?:read (?:our|more):|learn more about thrifty traveler premium|"
+                      r"get (?:alerts|deals) like this|sign up for thrifty traveler premium|want to get (?:deals|alerts))")
 
+    def front(self):
+        soup = BeautifulSoup(self.fetcher.get(self.origin + "/")[1], "lxml")
+        stories = [st for st in link_stories(soup.body or soup, self.local_link, skip=soup.find_all(["nav", "footer"]),
+                                             base=self.origin) if not DEALS.search(st["link"])]
+        return {"sections": [("Latest", stories)]} if stories else {"sections": []}
+
+    def article(self, path):
+        final_url, page = self.fetcher.get(self.origin + path)
+        soup = BeautifulSoup(page, "lxml")
+        ld = ld_json(soup, {"NewsArticle", "Article", "BlogPosting"})
+        body = max(soup.select("div.post-content"), key=lambda el: len(el.get_text(strip=True)), default=None)
+        if not ld or body is None or len(body.get_text(strip=True)) < 200:
+            raise NotAnArticle(path)
+        related = soup.select(".related-content")
+        here = self.local_link(self.origin + path)
+        rel = [st for st in link_stories(related[0], self.local_link, min_title=15, base=self.origin)
+               if st["link"] != here] if related else []
+        byline, published, image = ld_fields(ld)
+        return {
+            "title": plain_text(ld.get("headline")) or plain_text(str(soup.find("h1") or "")),
+            "dek": plain_text(ld.get("description")),
+            "byline": byline,
+            "published": published,
+            "image": image,
+            "caption": "",
+            "body": clean_html(body, self.origin, self.local_link, drop=self.BODY_DROP, junk_text=self.JUNK),
+            "source": final_url,
+            "kicker": "",
+            "related": [("Related", rel[:8])] if rel else [],
+        }
 
 class ViewFromTheWing(WordPress):
     key = "viewfromthewing"
