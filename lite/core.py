@@ -1226,27 +1226,11 @@ def safe_next(target):
 LIVE_PATH = re.compile(r"/live(?:blog)?/|/live-")
 
 
-def iso(dt):
-    return dt.isoformat() if dt else None
-
-
-def outlet_json(site):
-    return {"slug": site.slug, "name": site.name, "brand": site.brand, "tagline": site.tagline, "accent": site.accent,
-            "group": site.group, "search": bool(site.search), "origin": site.origin}
-
-
-def story_json(st, site):
-    return {"title": st["title"], "link": st["link"], "image": st.get("image") or "",
-            "lead_image": st.get("lead_image") or st.get("image") or "", "summary": st.get("summary") or "",
-            "published": iso(st.get("published")), "live": bool(st.get("live")), "kicker": st.get("kicker") or "",
-            "outlet": site.slug if site else "", "front_now": bool(st.get("front_now"))}
-
-
 def make_handler(sites):
     """One handler for the whole hub: "/" lists the outlets, "/<slug>/..." belongs to that outlet."""
     by_slug = {site.slug: site for site in sites}
     every_site = sites
-    sites = [site for site in sites if not site.hidden]  # listed outlets: landing page, feed, search, API
+    sites = [site for site in sites if not site.hidden]  # listed outlets: landing page, feed, search
     OUTLETS[:] = sites
     caches = {site.slug: Cache() for site in every_site}
     hub_cache = Cache()
@@ -1411,8 +1395,7 @@ def make_handler(sites):
 
         def do_POST(self):
             path = urllib.parse.urlsplit(self.path).path
-            api = path == "/api/unlock"  # the Android app's unlock: same PIN and cookie, JSON answers
-            if path != "/unlock" and not api:
+            if path != "/unlock":
                 return self.send_html(render_error(None, "Page not found."), 404)
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -1424,22 +1407,15 @@ def make_handler(sites):
             next_path = safe_next(form.get("next", ["/"])[0])
             client = self.client_ip()
             if pin_locked_out(client):
-                message = "Too many wrong PINs. Try again in 15 minutes."
-                if api:
-                    return self.send_json({"error": message}, 429)
-                return self.send_html(render_pin(next_path, message), 429)
+                return self.send_html(render_pin(next_path, "Too many wrong PINs. Try again in 15 minutes."), 429)
             entered = form.get("pin", [""])[0].strip()
             if PIN and hmac.compare_digest(entered.encode(), PIN.encode()):
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
                 cookie = (f"{AUTH_COOKIE}={AUTH_TOKEN}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
                           f"Path=/; HttpOnly; SameSite=Lax{secure}")
-                if api:
-                    return self.send_json({"ok": True}, extra_headers={"Set-Cookie": cookie})
                 return self.send_body(b"", "text/plain", 303, extra_headers={"Location": next_path, "Set-Cookie": cookie})
             record_pin_failure(client)
             self.log_error("wrong PIN from %s", client)
-            if api:
-                return self.send_json({"error": "Wrong PIN. Try again."}, 401)
             self.send_html(render_pin(next_path, "Wrong PIN. Try again."), 401)
 
         def do_HEAD(self):
@@ -1453,10 +1429,6 @@ def make_handler(sites):
                 return self.send_body(b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8", max_age=86400)
             if path == "/favicon.ico":
                 return self.send_body(b"", "image/x-icon", 204, max_age=86400)
-            if path.startswith("/api/"):
-                if not self.is_unlocked():
-                    return self.send_json({"error": "pin"}, 401)
-                return self.api(path, urllib.parse.parse_qs(url.query))
             if not self.is_unlocked():
                 return self.send_html(render_pin(safe_next(self.path)), 401)
             if path == "/":
@@ -1513,105 +1485,6 @@ def make_handler(sites):
             if rest == "/search" and site.search:
                 return self.search_page(site, cache, urllib.parse.parse_qs(url.query))
             self.send_html(render_error(site, "Page not found."), 404)
-
-        # ------------------------------------------------------------------- JSON API (the Android app)
-
-        def api(self, path, params):
-            """JSON versions of the pages, for the app. Stories link to "/<outlet>/read/<path>" like the site;
-            the app asks /api/article?link=<that> for one."""
-            def arg(name, default=""):
-                return params.get(name, [default])[0]
-            try:
-                if path == "/api/outlets":
-                    return self.send_json({"outlets": [outlet_json(s) for s in sites]}, max_age=3600)
-                if path == "/api/feed":
-                    feed, failed, fetched = current_feed()
-                    return self.send_json({
-                        "sections": [{"name": name, "stories": [story_json(st, site) for site, st in items]}
-                                     for name, items in feed],
-                        "failed": [s.slug for s in failed], "fetched": fetched})
-                if path.startswith("/api/front/"):
-                    site = by_slug.get(path[len("/api/front/"):].strip("/"))
-                    if site is None:
-                        return self.send_json({"error": "No such outlet."}, 404)
-                    data = front_data(site)
-                    return self.send_json({"outlet": site.slug, "fetched": data["fetched"], "sections": [
-                        {"name": name, "stories": [story_json(st, site) for st in stories]}
-                        for name, stories in data["front"]["sections"]]}, max_age=60)
-                if path == "/api/article":
-                    return self.api_article(arg("link"), arg("from") == "feed")
-                if path == "/api/search":
-                    return self.api_search(" ".join(arg("q").replace("/", " ").split())[:80], arg("outlet"),
-                                           arg("page", "1"))
-                return self.send_json({"error": "Not found."}, 404)
-            except UpstreamBusy:
-                return self.send_json({"error": "Too many requests right now. Try again in a minute."}, 429)
-            except Exception as exc:
-                self.log_error("%s failed: %r", self.path, exc)
-                return self.send_json({"error": "The source site isn't answering. Try again in a moment."}, 502)
-
-        def api_search(self, query, outlet_slug, page):
-            outlet = by_slug.get(outlet_slug)
-            if outlet is not None:
-                if not outlet.search:
-                    return self.send_json({"error": "This outlet has no search."}, 404)
-                try:
-                    page = min(max(int(page), 1), 50)
-                except ValueError:
-                    page = 1
-                if not query:
-                    return self.send_json({"stories": [], "more": False})
-                found = caches[outlet.slug].get(f"s:{page}:{query.lower()}", FRONT_TTL,
-                                                lambda: outlet.search(query, page))
-                return self.send_json({"stories": [story_json(st, outlet) for st in found["stories"]],
-                                       "more": found["more"]})
-            if not search_words(query):
-                return self.send_json({"stories": [], "slow": []})
-            found = hub_cache.get("search:" + " ".join(search_words(query)), FRONT_TTL, lambda: search_all(query))
-            return self.send_json({"stories": [story_json(st, site) for site, st in found["items"]],
-                                   "slow": [s.slug for s in found["slow"]]})
-
-        def api_article(self, link, from_feed):
-            slug, _, rest = (link or "").split("?")[0].lstrip("/").partition("/")
-            site = by_slug.get(slug)
-            if site is None or not rest.startswith("read/"):
-                return self.send_json({"error": "That link isn't supported."}, 404)
-            source_path = rest[len("read"):]
-            original = site.original(source_path)
-            if not site.read_path(original):
-                return self.send_json({"error": "That link isn't supported.", "original": original}, 404)
-            cache = caches[slug]
-            live = bool(LIVE_PATH.search(source_path))
-            try:
-                a = cache.get("a:" + source_path, LIVE_TTL if live else ARTICLE_TTL, lambda: site.article(source_path))
-            except NotAvailable as exc:
-                return self.send_json({"error": str(exc), "original": original}, 404)
-            except NotAnArticle:
-                return self.send_json({"error": f"This link goes to a {site.name} topic or product page, which the "
-                                                "reader doesn't show.", "original": original}, 404)
-            except urllib.error.HTTPError as exc:
-                if exc.code in (404, 410):
-                    return self.send_json({"error": "This story isn't available anymore.", "original": original}, 404)
-                raise
-            body, lead_caption = without_repeated_lead(a["body"], a.get("image"))
-            up_next = (self.feed_next if from_feed else self.up_next)(site, cache, source_path)
-            nxt = None
-            if up_next:
-                label, story_next = up_next
-                link_next = story_next["link"].removesuffix(FEED_SUFFIX)
-                nxt = {"label": label, "story": story_json(dict(story_next, link=link_next), next_site(link_next))}
-            return self.send_json({
-                "outlet": site.slug, "link": f"/{slug}/read{source_path}", "title": a["title"],
-                "dek": a.get("dek") or "", "byline": a.get("byline") or "", "published": iso(a.get("published")),
-                "image": safe_url(a.get("image")), "caption": a.get("caption") or lead_caption, "body": body,
-                "source": a["source"], "kicker": a.get("kicker") or "",
-                "related": [{"heading": heading, "stories": [story_json(st, site) for st in stories]}
-                            for heading, stories in a.get("related") or []],
-                "next": nxt}, max_age=30 if live else 600)
-
-        def send_json(self, data, status=200, max_age=0, extra_headers=None):
-            self.send_body(json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8",
-                           status, max_age, extra_headers)
 
         def front_data(self, site, cache):
             return front_data(site)
