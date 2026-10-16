@@ -62,9 +62,15 @@ class Komo(Site):
     def front(self):
         soup = BeautifulSoup(self.fetcher.get(self.origin + "/")[1], "lxml")
         skip = soup.find_all(["header", "nav", "footer"])
+        # Teaser links hold the headline and a summary; take the summary out so it isn't read as headline text.
+        summaries = {}
+        for el in soup.select("a[href] [class*=teaserSummary]"):
+            summaries[self.local_link(el.find_parent("a")["href"])] = el.get_text(" ", strip=True)
+            el.decompose()
         stories = link_stories(soup.body or soup, self.local_link, skip=skip, base=self.origin)
         for st in stories:
             st["kicker"] = section_name(st["link"].split("/read", 1)[1])
+            st["summary"] = st["summary"] or plain_text(summaries.get(st["link"]))
         local = [st for st in stories if st["kicker"] == "Local"]
         other = [st for st in stories if st["kicker"] != "Local"]
         return {"sections": [(n, s) for n, s in (("Local", local), ("More news", other)) if s]}

@@ -4,6 +4,7 @@ posts); older links open on the original site. Feeds carry no recommendations, s
 
 - LoyaltyLobby (Cloudflare challenge on its pages; /feed/ has the ~14 newest posts)
 - TheStreet (DataDome on its pages; /.rss/full/ has the 50 newest stories)
+- Axios (Cloudflare challenge on its pages; api.axios.com/feed/ has the ~100 newest stories in full)
 """
 
 import re
@@ -149,3 +150,19 @@ class TheStreet(FeedOnlySite):
     post_path = re.compile(r"/[a-z0-9-]+(?:/[a-z0-9-]+)*/[a-z0-9]+(?:-[a-z0-9]+){2,}")
     body_drop = ["[class*=newsletter]", "[class*=related]", "[class*=video]"]
     junk_text = re.compile(r"(?i)^(?:related:|sign up for|get the latest|this story was originally published)")
+
+
+class Axios(FeedOnlySite):
+    key = "axios"
+    slug = "axios"
+    name = "Axios"
+    brand = "Axios"
+    tagline = "Smart, brief news (newest stories)"
+    accent = "#1a5fd6"
+    origin = "https://www.axios.com"
+    group = "News"
+    feed_url = "https://api.axios.com/feed/"
+    # National stories /<yyyy>/<mm>/<dd>/<slug>; local editions /local/<city>/<yyyy>/<mm>/<dd>/<slug>
+    post_path = re.compile(r"(?:/local/[a-z-]+)?/\d{4}/\d{2}/\d{2}/[a-z0-9-]+/?")
+    body_drop = ["[class*=newsletter]"]
+    junk_text = re.compile(r"(?i)^(?:go deeper:?$|sign up for axios)")

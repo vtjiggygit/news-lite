@@ -7,16 +7,19 @@ switched off its API and feed; its reader stays in wp_sites.py) and AP News (bot
 from lite.sites.aljazeera import AlJazeera
 from lite.sites.ars import ArsTechnica
 from lite.sites.bbc import Bbc
+from lite.sites.cnbc import Cnbc
 from lite.sites.cnet import Cnet
+from lite.sites.engadget import Engadget
 from lite.sites.guardian import Guardian
 from lite.sites.gsmarena import GsmArena
 from lite.sites.finance import MotleyFool, Stocktwits, Trefis, YahooFinance
-from lite.sites.loyaltylobby import LoyaltyLobby, TheStreet
+from lite.sites.loyaltylobby import Axios, LoyaltyLobby, TheStreet
 from lite.sites.ndtv import Ndtv
 from lite.sites.omat import Omat
 from lite.sites.pcmag import PcMag
 from lite.sites.seattle import Fox13, Kiro7, Komo
 from lite.sites.seattletimes import SeattleTimes
+from lite.sites.slashdot import Slashdot
 from lite.sites.tomshardware import TomsHardware
 from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
@@ -26,7 +29,8 @@ from lite.sites.valnet import AndroidPolice, Xda
 from lite.sites.wp_sites import (BoardingArea, FrequentMiler, NineToFiveGoogle, PcWorld,
                                  ViewFromTheWing, WallSt247)
 
-SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge, GsmArena, TomsHardware, PcMag, PcWorld, PointsGuy, Omat, FrequentMiler, ViewFromTheWing,
+SITES = [TimesOfIndia, Guardian, Bbc, Ndtv, AlJazeera, Axios, Cnet, Xda, AndroidPolice, NineToFiveGoogle, ArsTechnica, Verge,
+         Engadget, Slashdot, GsmArena, TomsHardware, PcMag, PcWorld, PointsGuy, Omat, FrequentMiler, ViewFromTheWing,
          LoyaltyLobby, BoardingArea, SeattleTimes, Komo, Kiro7, Fox13,
-         YahooFinance, Stocktwits, MotleyFool, TheStreet, Trefis, WallSt247,
+         Cnbc, YahooFinance, Stocktwits, MotleyFool, TheStreet, Trefis, WallSt247,
          Web]  # the general reader for /go/ links to sites without an outlet (not listed)

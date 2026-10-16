@@ -11,12 +11,15 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | BBC News | `/bbc/` | Next.js data + the article's `data-component` blocks | the links box, "More from BBC News" |
 | NDTV | `/ndtv/` | server-rendered pages (several templates) | "Related Stories" |
 | Al Jazeera | `/aljazeera/` | homepage + its RSS feed; article pages | none (loaded by JavaScript) |
+| Axios | `/axios/` | its open full-text RSS feed (pages are behind Cloudflare): the ~100 newest stories | none |
 | **Tech** | | | |
 | CNET | `/cnet/` | server-rendered WordPress pages | "Related Stories" |
 | XDA Developers, Android Police | `/xda/`, `/androidpolice/` | Valnet pages (`#article-body`) | "Recommended" |
 | 9to5Google | `/9to5google/` | WordPress REST API | none |
 | Ars Technica | `/ars/` | server-rendered pages (its API refuses outside requests) | none |
 | The Verge | `/verge/` | Next.js data (front) + article pages | "Related", "More in <section>" |
+| Engadget | `/engadget/` | homepage cards (dates from its RSS) + article pages | none |
+| Slashdot | `/slashdot/` | front page and story pages, fetched as a desktop browser (phones get a bot challenge); a story is its summary + source link, no comments | none |
 | Tom's Hardware | `/tomshardware/` | server-rendered pages; Premium (members-only) stories open on the original | none |
 | PCMag | `/pcmag/` | server-rendered pages; "best" picks and deals kept off the front | "Recommended by Our Editors" |
 | PCWorld | `/pcworld/` | WordPress REST API (posts at /article/<id>/<slug>.html) | none |
@@ -32,6 +35,7 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | Yahoo Finance | `/yahoofinance/` | latest-news page + article pages; partner teasers link out | none (loaded by JavaScript) |
 | Stocktwits | `/stocktwits/` | the Next.js data its pages embed | its related articles |
 | The Motley Fool | `/fool/` | Investing News page + article pages | none |
+| CNBC | `/cnbc/` | its RSS feeds (top news, tech, investing, world) + article pages; CNBC Pro stories open on cnbc.com | none |
 | TheStreet | `/thestreet/` | its open full-text RSS feed (pages are behind DataDome): the 50 newest stories | none |
 | Trefis | `/trefis/` | /articles + article pages (without the portfolio pitch) | none |
 | 24/7 Wall St. | `/247wallst/` | WordPress REST API | none |
@@ -49,10 +53,15 @@ of their own). A match needs every word in the headline, summary or section (the
 look inside articles). Results are newest first; undated stories from front pages count as current.
 "Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
 
+**Finding an outlet**: the grid button in the top bar (every page) and the feed's "All N sources" button
+open a sheet listing every outlet by group, with find-as-you-type. ☆ pins an outlet; pinned and recently
+opened outlets (kept on the device in localStorage) come first in the sheet and as chips on the feed. The
+phone's Back button closes the sheet.
+
 **News feed** (switch at the top of the landing page, off by default, remembered per device in the
 `lite_feed` cookie): a Google News-style "For you" list mixing all outlets' front pages:
 
-- *Top stories*: each outlet's top story.
+- *Top stories*: each outlet's top story, the outlets in a fresh random order each build.
 - *Just in*: the newest dated stories from the last 6 hours, at most 3 per outlet.
 - *Picks for you*: everything else, taken from the outlets in turns. This section skips TOI astrology.
 
