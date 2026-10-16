@@ -513,7 +513,6 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .quick a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
 .quick a.pinned::before{content:"★";width:auto;height:auto;border-radius:0;background:none;color:var(--c);font-size:13px}
 .quick .all{background:var(--fg);color:var(--bg)}
-.quick .all svg{width:16px;height:16px}
 .quick .grp-btn{background:none;border:1px solid var(--line);color:var(--muted)}
 .sheet{width:100%;max-width:560px;height:100%;max-height:100%;margin:0 auto;padding:0;border:0;
   background:var(--bg);color:var(--fg)}
@@ -540,7 +539,6 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .sh-row a span{min-width:0}
 .sh-row .pin{flex:none;width:44px;height:44px;border:0;background:none;color:var(--muted);font-size:21px;cursor:pointer}
 .sh-row .pin[aria-pressed=true]{color:#e8a200}
-.sh-row.here a b::after{content:" · you\u2019re here";color:var(--muted);font-weight:400;font-size:13px}
 .sh-none{color:var(--muted);text-align:center;padding:30px 0}
 .sh-tip{color:var(--muted);font-size:13px;margin:14px 0 0}
 .fitem{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line)}
@@ -669,20 +667,19 @@ NEXT_JS = "location.replace(this.href);return false"
 
 SEARCH_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
                'stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>')
-OUTLETS_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
-                'stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>'
-                '<rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>'
-                '<rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>')
+HOME_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
+             'stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/>'
+             '<path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>')
 HUB_ACCENT = "#2f3b52"
 
-# The listed outlets, for the sources sheet on every page (filled in by make_handler).
+# The listed outlets, for the sources sheet on the feed (filled in by make_handler).
 OUTLETS = []
 _sheet_cache = {}
 
 
 def sources_sheet():
-    """The "All sources" sheet: find-as-you-type, pinned and recently opened outlets, then every outlet by group.
-    Opened by the grid button in the top bar and the feed's "All sources" button."""
+    """The "All sources" sheet on the feed: find-as-you-type, pinned and recently opened outlets, then every
+    outlet by group. Opened by the feed's "All sources" button and its group buttons."""
     key = tuple(s.slug for s in OUTLETS)
     if key in _sheet_cache:
         return _sheet_cache[key]
@@ -716,12 +713,14 @@ def sources_sheet():
 # Pinned outlets (localStorage "lite-pins") and recently opened ones ("lite-recent", newest first) are kept on
 # this device. The sheet is a <dialog> with its own history entry, so the phone's Back button closes it; a
 # link chosen in it first takes that entry back off, so Back from the outlet returns to this page.
+RECENT_JS = ("<script>try{{var k='lite-recent',r=JSON.parse(localStorage.getItem(k)||'[]')"
+             ".filter(function(x){{return x!=='{slug}'}});r.unshift('{slug}');"
+             "localStorage.setItem(k,JSON.stringify(r.slice(0,8)))}}catch(e){{}}</script>")
+
 SOURCES_JS = """<script>(function(){
 var d=document.getElementById('srcsheet');if(!d)return;
 function load(k){try{return JSON.parse(localStorage.getItem(k)||'[]')}catch(e){return[]}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-var here=document.body.getAttribute('data-outlet');
-if(here){var r=load('lite-recent').filter(function(x){return x!==here});r.unshift(here);save('lite-recent',r.slice(0,8))}
 var rows={};[].forEach.call(d.querySelectorAll('.sh-grp .sh-row'),function(el){rows[el.getAttribute('data-slug')]=el});
 function fill(id,slugs){var sec=document.getElementById(id),list=sec.querySelector('.sh-list');list.innerHTML='';
 slugs.forEach(function(s){if(rows[s])list.appendChild(rows[s].cloneNode(true))});sec.hidden=!list.children.length}
@@ -730,7 +729,7 @@ var recent=load('lite-recent').filter(function(s){return rows[s]&&pins.indexOf(s
 fill('sh-pins',pins);fill('sh-recent',recent);
 [].forEach.call(d.querySelectorAll('.sh-row'),function(el){var s=el.getAttribute('data-slug'),on=pins.indexOf(s)>=0,b=el.querySelector('.pin');
 b.setAttribute('aria-pressed',on);b.textContent=on?'★':'☆';b.setAttribute('aria-label',(on?'Unpin ':'Pin ')+el.querySelector('b').textContent);
-el.classList.toggle('here',s===here)});
+});
 var q=document.getElementById('quick-mine');
 if(q){q.innerHTML='';pins.concat(recent.slice(0,Math.max(0,8-pins.length))).forEach(function(s){var a=rows[s].querySelector('a'),c=document.createElement('a');
 c.href=a.getAttribute('href');c.style.cssText=a.style.cssText;c.textContent=a.querySelector('b').textContent;
@@ -764,10 +763,10 @@ addEventListener('pageshow',function(e){if(e.persisted){if(d.open)d.close();draw
 })()</script>"""
 
 
-def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, nav=True):
+def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, sheet=False):
     """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages);
     `back_to` is where Back leads when there's no history to return to (default: the outlet's front page);
-    `nav` adds the sources sheet and its button (not on the PIN page)."""
+    `sheet` adds the sources sheet (the feed)."""
     esc = html.escape
     accent = site.accent if site else HUB_ACCENT
     home = site.home if site else "/"
@@ -779,10 +778,11 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
     tools = right
     if site and site.search and show_search:
         tools += f'<a class="icon" href="{home}search" aria-label="Search {esc(site.name)}">{SEARCH_ICON}</a>'
-    if nav:
-        tools += f'<a class="icon" href="/" data-sources aria-label="All news sources">{OUTLETS_ICON}</a>'
-    sheet = sources_sheet() + SOURCES_JS if nav else ""
-    outlet_attr = f' data-outlet="{esc(site.slug)}"' if site and not site.hidden else ""
+    if site:
+        tools += f'<a class="icon" href="/" aria-label="Home: all news outlets">{HOME_ICON}</a>'
+    extra = sources_sheet() + SOURCES_JS if sheet else ""
+    if site and not site.hidden:
+        extra += RECENT_JS.format(slug=site.slug)
     return f"""<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -793,10 +793,10 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 <title>{esc(title)}</title>
 <style>:root{{--accent:{accent};--accent-dark:color-mix(in srgb,{accent} 55%,#fff)}}{CSS}</style>
 <script>addEventListener('error',function(e){{if(e.target.tagName==='IMG')e.target.style.display='none'}},true)</script>
-</head><body{outlet_attr}>
+</head><body>
 <div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
 <main>{content}</main>
-{sheet}</body></html>"""
+{extra}</body></html>"""
 
 
 def anchor(name):
@@ -978,7 +978,7 @@ def render_feed(sites, feed, failed, fetched):
     # Quick row: "All sources" (the sheet), then pinned and recent outlets (filled in on the device), then
     # the groups, each opening the sheet at that group.
     groups = list(dict.fromkeys(s.group for s in sites))
-    quick = (f'<button class="all" type="button" data-sources>{OUTLETS_ICON}All {len(sites)} sources</button>'
+    quick = (f'<button class="all" type="button" data-sources>All {len(sites)} sources ▾</button>'
              '<span id="quick-mine" style="display:contents"></span>'
              + "".join(f'<button class="grp-btn" type="button" data-sources data-group="{esc(g)}">{esc(g)}</button>'
                        for g in groups))
@@ -1000,7 +1000,8 @@ def render_feed(sites, feed, failed, fetched):
         parts.append('<p class="err">The feed couldn’t be loaded. Pull to refresh.</p>')
     parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
+    return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>',
+                     sheet=True)
 
 
 def render_front(site, front, fetched):
@@ -1155,7 +1156,7 @@ def render_pin(next_path, message=""):
         f'<input type="hidden" name="next" value="{esc(next_path)}">'
         f'<input class="pin" type="password" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="12"'
         f' autocomplete="off" aria-label="PIN" required autofocus>'
-        f'<button type="submit">Unlock</button></form>'), nav=False)
+        f'<button type="submit">Unlock</button></form>'))
 
 
 # --------------------------------------------------------------------------- PIN lock
