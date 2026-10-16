@@ -84,7 +84,14 @@ class PointsGuy(Site):
 
     # -- front page
     def front(self):
-        sections_data = next_data(self.fetcher.get(ORIGIN + "/")[1])["props"]["pageProps"]["sections"]
+        # TPG now and then sends its homepage without the page data; one more try usually gets it.
+        for attempt in range(2):
+            sections_data = ((next_data(self.fetcher.get(ORIGIN + "/")[1]).get("props") or {})
+                             .get("pageProps") or {}).get("sections")
+            if sections_data:
+                break
+        else:
+            raise RuntimeError("TPG sent its homepage without its page data")
         sections, seen = [], set()
         for name, (group, key) in FRONT_SECTIONS:
             stories = []
