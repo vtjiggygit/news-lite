@@ -57,17 +57,16 @@ look inside articles). Results are newest first; undated stories from front page
 the top bar goes back to the home page.
 
 **News feed** (switch at the top of the landing page, off by default, remembered per device in the
-`lite_feed` cookie): a Google News-style "For you" list mixing all outlets' front pages:
+`lite_feed` cookie): a newsstand. Under the outlet chips, each outlet gets a row of its latest stories
+(up to 8, its lead stories first) that scrolls sideways, grouped as on the landing page; "See all" opens
+the outlet. Stories without a picture show their summary on the outlet's colour instead.
 
-- *Top stories*: each outlet's top story, the outlets in a fresh random order each build.
-- *Just in*: the newest dated stories from the last 6 hours, at most 3 per outlet.
-- *Picks for you*: everything else, taken from the outlets in turns. This section skips TOI astrology.
+Only the first 6 rows are drawn with the page; the rest are added as the reader scrolls. Stories that
+weren't on the page at the device's last visit get a **NEW** badge. Articles opened from it carry
+`?from=feed`: Next goes along the row (then to the next outlet's row), and Back returns to the same spot in
+the row.
 
-The feed shows 150 stories. Only the first 30 are drawn with the page; the rest are added as the reader
-scrolls. Stories that weren't in the feed on the device's last visit get a **NEW** badge. Articles opened
-from the feed carry `?from=feed`, so their Next button and Back follow the feed.
-
-The feed is built when the server starts and rebuilt in the background every 4 minutes while someone has
+The newsstand is built when the server starts and rebuilt in the background every 4 minutes while someone has
 used it in the last 12 hours, so opening it never waits on the outlets. If the last build is older than
 15 minutes (the server sat idle), the visit waits at most 4 seconds and leaves slower outlets for the next
 build.

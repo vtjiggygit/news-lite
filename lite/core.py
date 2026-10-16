@@ -12,7 +12,6 @@ import html
 import http.cookies
 import json
 import os
-import random
 import re
 import sys
 import threading
@@ -510,6 +509,27 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .srcs a{display:flex;align-items:center;gap:5px;flex:none;padding:4px 10px 4px 8px;border-radius:999px;
   background:var(--card);font-size:13px;font-weight:600}
 .srcs a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.feed .grp{margin:26px 0 0}
+.stand{padding:0 0 16px;border-bottom:1px solid var(--line)}
+.stand-h{display:flex;align-items:center;gap:9px;padding:14px 0 9px;font-size:17px;font-weight:700}
+.stand-h i{flex:none;width:24px;height:24px;border-radius:6px;background:var(--c);color:#fff;font:700 13px/24px
+  -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-style:normal;text-align:center}
+.stand-h em{margin-left:auto;font-style:normal;font-size:14px;font-weight:600;color:var(--accent);white-space:nowrap}
+.stand-row{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 2px;scroll-padding:0 16px;
+  scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.stand-row::-webkit-scrollbar{display:none}
+.sc{flex:0 0 min(72%,300px);min-width:0;scroll-snap-align:start}
+.sc img,.sc .ph{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:var(--card)}
+.sc .ph{display:flex;align-items:flex-end;padding:12px 12px 12px 14px;border-left:4px solid var(--c);
+  background:color-mix(in srgb,var(--c) 12%,var(--card))}
+.sc .ph span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);
+  font-size:14px;line-height:1.4}
+.sc .t{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:8px;
+  font-size:16px;font-weight:600;line-height:1.33}
+.sc small{display:block;margin-top:3px;color:var(--muted);font-size:13px}
+a.sc:visited .t{color:var(--muted)}
+.sc.new .t::before{content:"NEW";display:inline-block;margin-right:6px;padding:0 6px;border-radius:3px;
+  background:var(--accent);color:#fff;font-size:10px;font-weight:700;letter-spacing:.4px;vertical-align:2px;line-height:17px}
 .fitem{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line)}
 .fitem .fx{flex:1;min-width:0}
 .fitem .src{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:6px}
@@ -523,8 +543,6 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .fitem.big .t{font-size:21px;font-weight:700;line-height:1.3}
 .fitem .s{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   color:var(--muted);font-size:15px;line-height:1.45;margin-top:6px}
-.fitem.new .src::after{content:"NEW";margin-left:2px;padding:1px 6px;border-radius:3px;background:var(--accent);
-  color:#fff;font-size:10px;font-weight:700;letter-spacing:.4px}
 a.fitem:visited .t{color:var(--muted)}
 .fnote{color:var(--muted);font-size:13px;text-align:center;margin-top:18px}
 @media (max-width:360px){.fitem>img{width:84px;height:84px}.fitem .t{font-size:17px}}
@@ -617,7 +635,8 @@ var loadedAt=Date.now();
 function toLastRead(){try{var k='lite-last:'+location.pathname,p=sessionStorage.getItem(k);if(!p)return;
 sessionStorage.removeItem(k);var q='main a[href="'+p+'"]',a=document.querySelector(q);
 if(!a&&window.feedMore){feedMore();a=document.querySelector(q)}if(!a)return;
-var r=a.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight)a.scrollIntoView({block:'center'})}catch(e){}}
+var r=a.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight||r.left<0||r.right>innerWidth)
+a.scrollIntoView({block:'center',inline:'start'})}catch(e){}}
 addEventListener('pageshow',function(e){if(!e.persisted)return;
 if(Date.now()-loadedAt>18e5)location.reload();else toLastRead()});
 (function(){var k='lite-scroll:'+location.pathname,n=performance.getEntriesByType('navigation')[0];
@@ -709,28 +728,24 @@ def render_landing(sites):
 
 # --------------------------------------------------------------------------- the news feed
 
-# The feed on the landing page mixes every outlet's front page: each outlet's top stories first, then
-# the newest dated stories, then everything else taken from the outlets in turns.
-FEED_SUFFIX = "?from=feed"  # marks an article opened from the feed, so its Next button follows the feed
-FEED_TOP_PER_OUTLET = 1
-FEED_JUST_IN = 10
-FEED_JUST_IN_PER_OUTLET = 3
-FEED_JUST_IN_HOURS = 6
-FEED_LIMIT = 150
+# With the feed switch on, the home page is a newsstand: under a chip for every outlet, each outlet's latest
+# stories in a row that scrolls sideways, the outlets grouped as on the landing page.
+FEED_SUFFIX = "?from=feed"  # marks an article opened from the home page, so its Next button follows the rows
+STAND_PER_OUTLET = 8
+STAND_FIRST = 6  # outlets drawn with the page; the rest are added as the reader scrolls
 FEED_SKIP_SECTIONS = re.compile(r"astrology|horoscope", re.I)
-# Keeping the feed fast: it's rebuilt in the background every FEED_WARM_EVERY seconds while someone has
-# opened it in the last FEED_WARM_WHILE_USED seconds, and a visit shows the last build at once (refreshing
-# it behind the scenes) unless that is older than FEED_STALE_LIMIT. A build nobody has waited for yet
-# waits at most FEED_WAIT seconds for the outlets; slower ones join the next build.
+# Keeping it fast: it's rebuilt in the background every FEED_WARM_EVERY seconds while someone has opened it
+# in the last FEED_WARM_WHILE_USED seconds, and a visit shows the last build at once (refreshing it behind
+# the scenes) unless that is older than FEED_STALE_LIMIT. A build nobody has waited for yet waits at most
+# FEED_WAIT seconds for the outlets; slower ones join the next build.
 FEED_WARM_EVERY = 240
 FEED_WARM_WHILE_USED = 12 * 3600
 FEED_STALE_LIMIT = 15 * 60
 FEED_WAIT = 4
-FEED_FIRST = 30  # stories drawn with the page; the rest are added as the reader scrolls
 
 
 def outlet_order(sections):
-    """An outlet's stories in the order the feed uses them: the top three of its lead section, then its
+    """An outlet's stories in the order its row uses them: the top three of its lead section, then its
     sections in turns, so one long section doesn't crowd out the rest."""
     lists = [list(stories) for name, stories in sections if not FEED_SKIP_SECTIONS.search(name)]
     if not lists:
@@ -741,53 +756,18 @@ def outlet_order(sections):
     return order
 
 
-def build_feed(fronts):
-    """fronts: [(site, front)] → [(heading, [(site, story)])]."""
-    queues = [[(site, st) for st in outlet_order(front["sections"])] for site, front in fronts]
-    random.shuffle(queues)  # outlets take turns in a fresh order each build, so no one outlet always leads
-    seen_links, seen_titles = set(), set()
-
-    def fresh(item):
-        st = item[1]
-        title = re.sub(r"\W+", " ", st["title"].lower()).strip()
-        if st["link"] in seen_links or title in seen_titles:
-            return False
-        seen_links.add(st["link"])
-        seen_titles.add(title)
-        return True
-
-    def take_turns(limit, per_outlet=None):
-        taken, counts = [], [0] * len(queues)
-        while len(taken) < limit and any(queues):
-            for i, queue in enumerate(queues):
-                while queue and (per_outlet is None or counts[i] < per_outlet):
-                    item = queue.pop(0)
-                    if fresh(item):
-                        taken.append(item)
-                        counts[i] += 1
-                        break
-            if per_outlet is not None and all(c >= per_outlet or not q for c, q in zip(counts, queues)):
-                break
-        return taken[:limit]
-
-    top = take_turns(len(queues) * FEED_TOP_PER_OUTLET, FEED_TOP_PER_OUTLET)
-    lead = next((i for i, item in enumerate(top) if item[1]["image"]), None)
-    if lead:
-        top.insert(0, top.pop(lead))  # the big first card needs a picture
-    now = datetime.now(timezone.utc)
-    dated = sorted((item for queue in queues for item in queue
-                    if item[1]["published"] and (now - item[1]["published"]).total_seconds() < FEED_JUST_IN_HOURS * 3600),
-                   key=lambda item: item[1]["published"], reverse=True)
-    just_in, per_outlet = [], collections.Counter()
-    for item in dated:
-        if len(just_in) == FEED_JUST_IN:
-            break
-        if per_outlet[item[0].slug] < FEED_JUST_IN_PER_OUTLET and fresh(item):
-            just_in.append(item)
-            per_outlet[item[0].slug] += 1
-    picks = take_turns(FEED_LIMIT - len(top) - len(just_in))
-    return [(name, items) for name, items in
-            (("Top stories", top), ("Just in", just_in), ("Picks for you", picks)) if items]
+def build_newsstand(fronts):
+    """fronts: [(site, front)] in landing-page order → [(site, [story])], up to STAND_PER_OUTLET each."""
+    stands = []
+    for site, front in fronts:
+        seen, stories = set(), []
+        for st in outlet_order(front["sections"]):
+            if st["link"] not in seen:
+                seen.add(st["link"])
+                stories.append(st)
+        if stories:
+            stands.append((site, stories[:STAND_PER_OUTLET]))
+    return stands
 
 
 def ago(dt):
@@ -825,8 +805,8 @@ def feed_item(site, st, big=False, first=False, suffix=FEED_SUFFIX, full_time=Fa
 # Marks stories that weren't in the feed the last time it was opened on this device. The "new" set is
 # kept for the tab's session so the badges survive going back and forth between the feed and articles.
 FEED_NEW_JS = """<script>(function(){try{
-var t=document.getElementById('feed-more'),items=[].slice.call(document.querySelectorAll('.fitem'));
-if(t&&t.content)items=items.concat([].slice.call(t.content.querySelectorAll('.fitem')));
+var t=document.getElementById('feed-more'),items=[].slice.call(document.querySelectorAll('.sc'));
+if(t&&t.content)items=items.concat([].slice.call(t.content.querySelectorAll('.sc')));
 var links=items.map(function(a){return a.getAttribute('href')});
 var seen=JSON.parse(localStorage.getItem('lite-feed-seen')||'[]'),known={};seen.forEach(function(l){known[l]=1});
 var fresh=seen.length?links.filter(function(l){return !known[l]}):[];
@@ -838,7 +818,7 @@ localStorage.setItem('lite-feed-seen',JSON.stringify(seen.filter(function(l){ret
 .concat(links).slice(-1500)))}catch(e){}})()</script>"""
 
 
-# Stories past the first FEED_FIRST wait in a <template> (not drawn, images not fetched) until the reader
+# Outlets past the first STAND_FIRST wait in a <template> (not drawn, images not fetched) until the reader
 # scrolls near the end, or until returning to the list needs them to find the last-read story.
 FEED_MORE_JS = """<script>(function(){var t=document.getElementById('feed-more');if(!t)return;
 function more(){if(t.parentNode)t.parentNode.replaceChild(t.content,t)}window.feedMore=more;
@@ -847,25 +827,42 @@ new IntersectionObserver(function(e,o){if(e[0].isIntersecting){o.disconnect();mo
 .observe(document.getElementById('feed-end'))})()</script>"""
 
 
-def render_feed(sites, feed, failed, fetched):
+def stand_card(site, st, first=False):
+    """One story in an outlet's row: its picture (or, without one, its summary on the outlet's colour), the
+    headline and how long ago it was published."""
+    esc = html.escape
+    image = (st.get("lead_image") if first else "") or st["image"]
+    if image:
+        picture = f'<img src="{esc(image)}" alt="" {"fetchpriority=high" if first else "loading=lazy"}>'
+    else:
+        picture = f'<span class="ph" style="--c:{site.accent}"><span>{esc(st["summary"] or site.name)}</span></span>'
+    live = '<span class="live">LIVE</span>' if st["live"] else ""
+    return (f'<a class="sc" href="{esc(st["link"] + FEED_SUFFIX)}">{picture}<span class="t">{live}{esc(st["title"])}</span>'
+            f'<small>{esc(ago(st["published"]))}</small></a>')
+
+
+def render_feed(sites, stands, failed, fetched):
+    """The home page with the feed switch on: a chip for every outlet, then the newsstand."""
     esc = html.escape
     chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
     parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{feed_switch(True)}</div>',
              f'<nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
-    shown = 0
-    for heading, items in feed:
-        for i, (site, st) in enumerate(items):
-            if shown == FEED_FIRST:
-                parts.append('<div id="feed-end"></div><template id="feed-more">')
-            if i == 0:
-                parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
-            parts.append(feed_item(site, st, big=i % 8 == 0, first=shown == 0))
-            shown += 1
-    parts.append("</template></div>" if shown > FEED_FIRST else "</div>")
+    group = None
+    for n, (site, stories) in enumerate(stands):
+        if n == STAND_FIRST:
+            parts.append('<div id="feed-end"></div><template id="feed-more">')
+        if site.group != group:
+            group = site.group
+            parts.append(f'<h2 class="grp">{esc(group)}</h2>')
+        parts.append(f'<section class="stand"><a class="stand-h" href="{site.home}" style="--c:{site.accent}">'
+                     f'<i aria-hidden="true">{esc(site.brand[0])}</i><span>{esc(site.name)}</span><em>See all ›</em></a>'
+                     f'<div class="stand-row">' + "".join(stand_card(site, st, first=n == 0 and i == 0)
+                                                          for i, st in enumerate(stories)) + '</div></section>')
+    parts.append("</template></div>" if len(stands) > STAND_FIRST else "</div>")
     if failed:
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
-    if not feed:
-        parts.append('<p class="err">The feed couldn’t be loaded. Pull to refresh.</p>')
+    if not stands:
+        parts.append('<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
     parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
     return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
@@ -1154,7 +1151,7 @@ def make_handler(sites):
             return None
 
     def build_feed_now(max_wait=None):
-        """Build the feed from every outlet's front page (loaded in parallel) and cache it. With `max_wait`,
+        """Build the newsstand from every outlet's front page (loaded in parallel) and cache it. With `max_wait`,
         outlets still loading after that many seconds are left out; they keep loading for the next build."""
         futures = [pool.submit(load_front, site) for site in sites]
         done, pending = wait(futures, timeout=max_wait)
@@ -1162,7 +1159,7 @@ def make_handler(sites):
         ok = [(site, front) for site, front in fronts if front]
         if not ok:
             raise RuntimeError("no outlet loaded")
-        data = build_feed(ok), [site for site, front in fronts if not front], time.time()
+        data = build_newsstand(ok), [site for site, front in fronts if not front], time.time()
         # A partial feed is stored as already due for a refresh, so the next visit fills in the gaps.
         hub_cache.put("feed", data, time.time() - FRONT_TTL if pending else None)
         return data
@@ -1384,14 +1381,15 @@ def make_handler(sites):
             return morsel is not None and morsel.value == "1"
 
         def feed_next(self, site, cache, source_path):
-            """(outlet name, story) after this article in the news feed as last shown."""
+            """(outlet name, story) after this article on the home page as last shown: the next card in its
+            row, after the last one the next outlet's first story."""
             try:
-                hit = hub_cache.peek("feed")  # the feed the reader saw, however old
-                feed = (hit[1] if hit else current_feed())[0]
+                hit = hub_cache.peek("feed")  # the page the reader saw, however old
+                stands = (hit[1] if hit else current_feed())[0]
             except Exception:
                 return None
             here = site.local_link(site.origin + source_path)
-            order = [item for _, items in feed for item in items]
+            order = [(stand_site, st) for stand_site, stories in stands for st in stories]
             for i, (_, st) in enumerate(order):
                 if st["link"] == here and i + 1 < len(order):
                     nxt_site, nxt = order[i + 1]
