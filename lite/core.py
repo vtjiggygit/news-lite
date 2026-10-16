@@ -506,41 +506,10 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .switch.on i{background:var(--accent)}
 .switch.on i::after{left:19px}
 @media (prefers-color-scheme:dark){.switch i{background:#444}.switch.on i{background:var(--accent)}}
-.quick{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 8px}
-.quick a,.quick button{display:flex;align-items:center;gap:6px;flex:none;height:36px;padding:0 13px 0 11px;
-  border:0;border-radius:999px;background:var(--card);color:var(--fg);font:inherit;font-size:14px;font-weight:600;
-  cursor:pointer}
-.quick a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
-.quick a.pinned::before{content:"★";width:auto;height:auto;border-radius:0;background:none;color:var(--c);font-size:13px}
-.quick .all{background:var(--fg);color:var(--bg)}
-.quick .grp-btn{background:none;border:1px solid var(--line);color:var(--muted)}
-.sheet{width:100%;max-width:560px;height:100%;max-height:100%;margin:0 auto;padding:0;border:0;
-  background:var(--bg);color:var(--fg)}
-.sheet::backdrop{background:rgba(0,0,0,.45)}
-@media (min-width:600px){.sheet{height:auto;max-height:84vh;margin-top:6vh;border-radius:16px}}
-.sheet[open]{display:flex;flex-direction:column}
-.sh-head{display:flex;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
-.sh-head input{flex:1;min-width:0;height:44px;padding:0 14px;border:0;border-radius:22px;background:var(--card);
-  color:var(--fg);font:inherit;font-size:17px;-webkit-appearance:none;appearance:none}
-.sh-head input:focus{outline:2px solid var(--accent);outline-offset:-2px}
-.sh-x{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--fg);font-size:22px;cursor:pointer}
-.sh-body{flex:1;overflow-y:auto;padding:4px 14px 24px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.sh-home{display:flex;align-items:center;gap:10px;margin:10px 0 2px;padding:12px;border-radius:12px;background:var(--card);
-  font-weight:700}
-.sh-body h3{margin:18px 0 6px;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
-.sh-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 12px}
-.sh-row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
-.sh-row a{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 0}
-.sh-row a i{flex:none;width:34px;height:34px;border-radius:9px;background:var(--c);color:#fff;font:700 16px/34px
-  -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-style:normal;text-align:center}
-.sh-row b{display:block;font-size:16px;line-height:1.25}
-.sh-row small{display:block;color:var(--muted);font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis}
-.sh-row a span{min-width:0}
-.sh-row .pin{flex:none;width:44px;height:44px;border:0;background:none;color:var(--muted);font-size:21px;cursor:pointer}
-.sh-row .pin[aria-pressed=true]{color:#e8a200}
-.sh-none{color:var(--muted);text-align:center;padding:30px 0}
-.sh-tip{color:var(--muted);font-size:13px;margin:14px 0 0}
+.srcs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 6px}
+.srcs a{display:flex;align-items:center;gap:5px;flex:none;padding:4px 10px 4px 8px;border-radius:999px;
+  background:var(--card);font-size:13px;font-weight:600}
+.srcs a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
 .fitem{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line)}
 .fitem .fx{flex:1;min-width:0}
 .fitem .src{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:6px}
@@ -672,101 +641,9 @@ HOME_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
              '<path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>')
 HUB_ACCENT = "#2f3b52"
 
-# The listed outlets, for the sources sheet on the feed (filled in by make_handler).
-OUTLETS = []
-_sheet_cache = {}
-
-
-def sources_sheet():
-    """The "All sources" sheet on the feed: find-as-you-type, pinned and recently opened outlets, then every
-    outlet by group. Opened by the feed's "All sources" button and its group buttons."""
-    key = tuple(s.slug for s in OUTLETS)
-    if key in _sheet_cache:
-        return _sheet_cache[key]
-    esc = html.escape
-    groups = {}
-    for site in OUTLETS:
-        groups.setdefault(site.group, []).append(site)
-    parts = ['<dialog id="srcsheet" class="sheet" aria-label="News sources"><div class="sh-head">'
-             '<input type="search" id="srcq" placeholder="Find a news source" autocomplete="off" enterkeyhint="go" '
-             'aria-label="Find a news source"><button class="sh-x" type="button" aria-label="Close">✕</button></div>'
-             '<div class="sh-body"><a class="sh-home" href="/">🏠 Home <span class="o-tag" style="font-weight:400;'
-             'color:var(--muted)">· every outlet’s top stories</span></a>'
-             '<section id="sh-pins" hidden><h3>Pinned</h3><div class="sh-list"></div></section>'
-             '<section id="sh-recent" hidden><h3>Recently opened</h3><div class="sh-list"></div></section>']
-    for group, members in groups.items():
-        parts.append(f'<section class="sh-grp" data-g="{esc(group)}"><h3>{esc(group)}</h3><div class="sh-list">')
-        for site in members:
-            words = " ".join({site.name, site.brand, site.slug, site.tagline, site.group}).lower()
-            parts.append(f'<div class="sh-row" data-slug="{esc(site.slug)}" data-words="{esc(words)}">'
-                         f'<a href="{site.home}" style="--c:{site.accent}"><i aria-hidden="true">{esc(site.brand[0])}</i>'
-                         f'<span><b>{esc(site.name)}</b><small>{esc(site.tagline)}</small></span></a>'
-                         f'<button class="pin" type="button" aria-pressed="false" aria-label="Pin {esc(site.name)}">☆</button></div>')
-        parts.append('</div></section>')
-    parts.append('<p class="sh-none" hidden>No news source matches that.</p>'
-                 '<p class="sh-tip">Tap ☆ to pin an outlet: pinned outlets come first here and on the feed.</p></div></dialog>')
-    _sheet_cache.clear()
-    _sheet_cache[key] = "".join(parts)
-    return _sheet_cache[key]
-
-
-# Pinned outlets (localStorage "lite-pins") and recently opened ones ("lite-recent", newest first) are kept on
-# this device. The sheet is a <dialog> with its own history entry, so the phone's Back button closes it; a
-# link chosen in it first takes that entry back off, so Back from the outlet returns to this page.
-RECENT_JS = ("<script>try{{var k='lite-recent',r=JSON.parse(localStorage.getItem(k)||'[]')"
-             ".filter(function(x){{return x!=='{slug}'}});r.unshift('{slug}');"
-             "localStorage.setItem(k,JSON.stringify(r.slice(0,8)))}}catch(e){{}}</script>")
-
-SOURCES_JS = """<script>(function(){
-var d=document.getElementById('srcsheet');if(!d)return;
-function load(k){try{return JSON.parse(localStorage.getItem(k)||'[]')}catch(e){return[]}}
-function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-var rows={};[].forEach.call(d.querySelectorAll('.sh-grp .sh-row'),function(el){rows[el.getAttribute('data-slug')]=el});
-function fill(id,slugs){var sec=document.getElementById(id),list=sec.querySelector('.sh-list');list.innerHTML='';
-slugs.forEach(function(s){if(rows[s])list.appendChild(rows[s].cloneNode(true))});sec.hidden=!list.children.length}
-function draw(){var pins=load('lite-pins').filter(function(s){return rows[s]});
-var recent=load('lite-recent').filter(function(s){return rows[s]&&pins.indexOf(s)<0}).slice(0,5);
-fill('sh-pins',pins);fill('sh-recent',recent);
-[].forEach.call(d.querySelectorAll('.sh-row'),function(el){var s=el.getAttribute('data-slug'),on=pins.indexOf(s)>=0,b=el.querySelector('.pin');
-b.setAttribute('aria-pressed',on);b.textContent=on?'★':'☆';b.setAttribute('aria-label',(on?'Unpin ':'Pin ')+el.querySelector('b').textContent);
-});
-var q=document.getElementById('quick-mine');
-if(q){q.innerHTML='';pins.concat(recent.slice(0,Math.max(0,8-pins.length))).forEach(function(s){var a=rows[s].querySelector('a'),c=document.createElement('a');
-c.href=a.getAttribute('href');c.style.cssText=a.style.cssText;c.textContent=a.querySelector('b').textContent;
-if(pins.indexOf(s)>=0)c.className='pinned';q.appendChild(c)})}}
-draw();
-var input=document.getElementById('srcq'),none=d.querySelector('.sh-none');
-function filter(){var t=input.value.trim().toLowerCase(),any=false;
-[].forEach.call(d.querySelectorAll('.sh-grp'),function(g){var n=0;[].forEach.call(g.querySelectorAll('.sh-row'),function(el){
-var ok=!t||el.getAttribute('data-words').indexOf(t)>=0;el.hidden=!ok;if(ok)n++});g.hidden=!n;if(n)any=true});
-document.getElementById('sh-pins').hidden=!!t||!d.querySelector('#sh-pins .sh-row');
-document.getElementById('sh-recent').hidden=!!t||!d.querySelector('#sh-recent .sh-row');
-d.querySelector('.sh-home').hidden=!!t;d.querySelector('.sh-tip').hidden=!!t;none.hidden=any}
-input.addEventListener('input',filter);
-var pending=null,opened=false;
-function open(group){if(d.open)return;d.showModal();opened=true;history.pushState({srcsheet:1},'');
-input.value='';filter();d.querySelector('.sh-body').scrollTop=0;
-if(group){var g=d.querySelector('.sh-grp[data-g="'+group+'"]');if(g)g.scrollIntoView()}
-else if(matchMedia('(hover:hover)').matches)input.focus()}
-function close(){if(!d.open)return;if(history.state&&history.state.srcsheet)history.back();else d.close()}
-addEventListener('popstate',function(){if(d.open)d.close();if(pending){var h=pending;pending=null;location.href=h}});
-d.addEventListener('cancel',function(e){e.preventDefault();close()});
-d.querySelector('.sh-x').addEventListener('click',close);
-d.addEventListener('click',function(e){if(e.target===d){close();return}
-var pin=e.target.closest('.pin');if(pin){var s=pin.closest('.sh-row').getAttribute('data-slug'),p=load('lite-pins'),i=p.indexOf(s);
-if(i>=0)p.splice(i,1);else p.push(s);save('lite-pins',p);draw();filter();return}
-var a=e.target.closest('a');if(a&&history.state&&history.state.srcsheet){e.preventDefault();pending=a.getAttribute('href');history.back()}});
-input.addEventListener('keydown',function(e){if(e.key!=='Enter')return;var a=d.querySelector('.sh-grp .sh-row:not([hidden]) a');
-if(a){e.preventDefault();a.click()}});
-document.addEventListener('click',function(e){var b=e.target.closest('[data-sources]');if(!b)return;e.preventDefault();open(b.getAttribute('data-group'))});
-addEventListener('pageshow',function(e){if(e.persisted){if(d.open)d.close();draw()}});
-})()</script>"""
-
-
-def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, sheet=False):
+def page_html(site, title, content, back=False, right="", show_search=True, back_to=None):
     """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages);
-    `back_to` is where Back leads when there's no history to return to (default: the outlet's front page);
-    `sheet` adds the sources sheet (the feed)."""
+    `back_to` is where Back leads when there's no history to return to (default: the outlet's front page)."""
     esc = html.escape
     accent = site.accent if site else HUB_ACCENT
     home = site.home if site else "/"
@@ -780,9 +657,6 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
         tools += f'<a class="icon" href="{home}search" aria-label="Search {esc(site.name)}">{SEARCH_ICON}</a>'
     if site:
         tools += f'<a class="icon" href="/" aria-label="Home: all news outlets">{HOME_ICON}</a>'
-    extra = sources_sheet() + SOURCES_JS if sheet else ""
-    if site and not site.hidden:
-        extra += RECENT_JS.format(slug=site.slug)
     return f"""<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -796,7 +670,7 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 </head><body>
 <div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
 <main>{content}</main>
-{extra}</body></html>"""
+</body></html>"""
 
 
 def anchor(name):
@@ -975,15 +849,9 @@ new IntersectionObserver(function(e,o){if(e[0].isIntersecting){o.disconnect();mo
 
 def render_feed(sites, feed, failed, fetched):
     esc = html.escape
-    # Quick row: "All sources" (the sheet), then pinned and recent outlets (filled in on the device), then
-    # the groups, each opening the sheet at that group.
-    groups = list(dict.fromkeys(s.group for s in sites))
-    quick = (f'<button class="all" type="button" data-sources>All {len(sites)} sources ▾</button>'
-             '<span id="quick-mine" style="display:contents"></span>'
-             + "".join(f'<button class="grp-btn" type="button" data-sources data-group="{esc(g)}">{esc(g)}</button>'
-                       for g in groups))
+    chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
     parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{feed_switch(True)}</div>',
-             f'<nav class="quick" aria-label="News sources">{quick}</nav><div class="feed">']
+             f'<nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
     shown = 0
     for heading, items in feed:
         for i, (site, st) in enumerate(items):
@@ -1000,8 +868,7 @@ def render_feed(sites, feed, failed, fetched):
         parts.append('<p class="err">The feed couldn’t be loaded. Pull to refresh.</p>')
     parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>',
-                     sheet=True)
+    return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
 
 def render_front(site, front, fetched):
@@ -1232,7 +1099,6 @@ def make_handler(sites):
     by_slug = {site.slug: site for site in sites}
     every_site = sites
     sites = [site for site in sites if not site.hidden]  # listed outlets: landing page, feed, search
-    OUTLETS[:] = sites
     caches = {site.slug: Cache() for site in every_site}
     hub_cache = Cache()
 

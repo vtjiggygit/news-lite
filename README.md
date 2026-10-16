@@ -53,10 +53,8 @@ of their own). A match needs every word in the headline, summary or section (the
 look inside articles). Results are newest first; undated stories from front pages count as current.
 "Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
 
-**Finding an outlet**: on the feed, "All N sources" (and the group buttons next to it) open a sheet listing
-every outlet by group, with find-as-you-type. ☆ pins an outlet; pinned and recently opened outlets (kept on
-the device in localStorage) come first in the sheet and as chips on the feed. The phone's Back button closes
-the sheet. On an outlet's pages, the house button in the top bar goes back to the home page.
+**Finding an outlet**: the feed starts with a chip for every outlet. On an outlet's pages, the house button in
+the top bar goes back to the home page.
 
 **News feed** (switch at the top of the landing page, off by default, remembered per device in the
 `lite_feed` cookie): a Google News-style "For you" list mixing all outlets' front pages:
