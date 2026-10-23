@@ -515,7 +515,6 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .today .up{color:#188038}.today .dn{color:#c5221f}
 @media (prefers-color-scheme:dark){.today .up{color:#81c995}.today .dn{color:#f28b82}}
 .today a{color:inherit}
-.today .saved{margin-left:auto;font-weight:600;color:var(--accent)}
 .trend h2.grp{margin:14px 0 8px}
 .tchips{display:flex;flex-wrap:wrap;gap:6px}
 .tchips a{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:14px;font-weight:600;
@@ -531,17 +530,8 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
 .tools button{display:flex;align-items:center;gap:5px;height:34px;padding:0 12px;border:1px solid var(--line);
   border-radius:999px;background:var(--bg);color:var(--fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.tools button[aria-pressed=true]{background:var(--accent);border-color:transparent;color:#fff}
-.tools .rate{display:none}
-.tools.playing .rate{display:flex}
 article .body{font-size:calc(1em + var(--step,0) * 1.5px)}
 .cover{margin-top:26px}
-.saved-row{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-bottom:1px solid var(--line)}
-.saved-row a{flex:1;min-width:0}
-.saved-row .t{display:block;font-size:16px;font-weight:600;line-height:1.38}
-.saved-row small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
-.saved-row img{flex:none;width:84px;height:63px;object-fit:cover;border-radius:6px;background:var(--card)}
-.saved-row button{flex:none;border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer;padding:0 4px}
 .stand{padding:0 0 16px;border-bottom:1px solid var(--line)}
 .stand-h{display:flex;align-items:center;gap:9px;padding:14px 0 9px;font-size:17px;font-weight:700}
 .stand-h i{flex:none;width:24px;height:24px;border-radius:6px;background:var(--c);color:#fff;font:700 13px/24px
@@ -874,7 +864,7 @@ def stand_card(site, st, first=False):
 
 
 def today_line(extras):
-    """ "Thursday, Oct 22 · ☀️ 48° Seattle, 56/41 · S&P 500 −1.21% · …" and a link to saved stories."""
+    """ "Thursday, Oct 22 · ☀️ 48° Seattle, 56/41 · S&P 500 −1.21% · …"."""
     esc = html.escape
     parts = [f'<b>{datetime.now().strftime("%A, %b %d").replace(" 0", " ")}</b>']
     weather = (extras or {}).get("weather")
@@ -886,7 +876,6 @@ def today_line(extras):
         cls = "up" if m["pct"] >= 0 else "dn"
         parts.append(f'<a href="https://finance.vtjiggy.duckdns.org/">{esc(m["name"])} '
                      f'<span class="{cls}">{"+" if m["pct"] >= 0 else "−"}{abs(m["pct"]):.2f}%</span></a>')
-    parts.append('<a class="saved" href="/saved" id="saved-link">★ Saved</a>')
     return f'<div class="today">{"".join(parts)}</div>'
 
 
@@ -941,7 +930,7 @@ def render_feed(sites, stands, failed, fetched, extras=None):
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
     if not stands:
         parts.append('<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS + SAVED_COUNT_JS)
+    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
     return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
@@ -985,14 +974,10 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
         parts.append(f'<p class="dek">{esc(a["dek"])}</p>')
     if meta:
         parts.append(f'<div class="meta">{esc(meta)}</div>')
-    parts.append(f'<div class="tools" data-title="{esc(a["title"])}" data-outlet="{esc(site.name)}" '
-                 f'data-image="{esc(safe_url(a.get("image") or ""))}" data-source="{esc(a["source"])}">'
-                 '<button type="button" data-act="listen" hidden>▶ Listen</button>'
-                 '<button type="button" class="rate" data-act="rate">1×</button>'
+    parts.append(f'<div class="tools" data-title="{esc(a["title"])}" data-source="{esc(a["source"])}">'
                  '<button type="button" data-act="smaller" aria-label="Smaller text">A−</button>'
                  '<button type="button" data-act="bigger" aria-label="Bigger text">A+</button>'
-                 '<button type="button" data-act="share">↗ Share</button>'
-                 '<button type="button" data-act="save" aria-pressed="false">☆ Save</button></div>')
+                 '<button type="button" data-act="share">↗ Share</button></div>')
     body, lead_caption = without_repeated_lead(a["body"], a.get("image"))
     if a.get("image"):
         caption_text = a.get("caption") or lead_caption
@@ -1020,57 +1005,15 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
     return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
 
 
-# Article tools, all on the device: Listen (the browser's own speech, a paragraph at a time), text size
-# (remembered), Share (the original article's address) and Save (a list kept in localStorage, shown at /saved).
-ARTICLE_TOOLS_JS = r"""<script>(function(){var bar=document.querySelector('.tools');if(!bar)return;
-function load(){try{return JSON.parse(localStorage.getItem('lite-saved')||'[]')}catch(e){return[]}}
-function store(v){try{localStorage.setItem('lite-saved',JSON.stringify(v))}catch(e){}}
-var here=location.pathname,b=function(a){return bar.querySelector('[data-act='+a+']')};
+# Article tools: text size (remembered on the device) and Share (the original article's address).
+ARTICLE_TOOLS_JS = """<script>(function(){var bar=document.querySelector('.tools');if(!bar)return;
+var b=function(a){return bar.querySelector('[data-act='+a+']')};
 var step=+(localStorage.getItem('lite-step')||0);function size(){document.documentElement.style.setProperty('--step',step)}size();
 b('smaller').onclick=function(){step=Math.max(-2,step-1);localStorage.setItem('lite-step',step);size()};
 b('bigger').onclick=function(){step=Math.min(6,step+1);localStorage.setItem('lite-step',step);size()};
-function savedState(){var on=load().some(function(s){return s.link===here});b('save').setAttribute('aria-pressed',on);
-b('save').textContent=on?'★ Saved':'☆ Save'}savedState();
-b('save').onclick=function(){var list=load(),i=list.findIndex(function(s){return s.link===here});
-if(i>=0)list.splice(i,1);else list.unshift({link:here,title:bar.dataset.title,outlet:bar.dataset.outlet,
-image:bar.dataset.image,saved:Date.now()});store(list.slice(0,300));savedState()};
 b('share').onclick=function(){var url=bar.dataset.source||location.href;
 if(navigator.share)navigator.share({title:bar.dataset.title,url:url}).catch(function(){});
-else if(navigator.clipboard)navigator.clipboard.writeText(url).then(function(){b('share').textContent='Link copied'})};
-if(!('speechSynthesis' in window))return;var speak=window.speechSynthesis,listen=b('listen'),rate=b('rate');
-listen.hidden=false;var rates=[1,1.25,1.5,0.85],ri=+(localStorage.getItem('lite-rate')||0)%rates.length,queue=[],idx=0,state='idle';
-rate.textContent=rates[ri]+'×';
-function chunks(){var out=[document.querySelector('article h1').textContent];
-document.querySelectorAll('article .body p, article .body h2, article .body h3, article .body li').forEach(function(el){
-var t=el.textContent.replace(/\s+/g,' ').trim();if(t.length>1)out.push(t)});return out}
-function next(){if(idx>=queue.length){stop();return}var u=new SpeechSynthesisUtterance(queue[idx++]);u.rate=rates[ri];
-u.onend=function(){if(state==='playing')next()};speak.speak(u)}
-function stop(){state='idle';speak.cancel();listen.textContent='▶ Listen';listen.setAttribute('aria-pressed','false');bar.classList.remove('playing')}
-listen.onclick=function(){if(state==='idle'){queue=chunks();idx=0;state='playing';next();listen.textContent='❚❚ Pause';
-listen.setAttribute('aria-pressed','true');bar.classList.add('playing')}
-else if(state==='playing'){state='paused';speak.pause();listen.textContent='▶ Resume'}
-else{state='playing';speak.resume();listen.textContent='❚❚ Pause'}};
-rate.onclick=function(){ri=(ri+1)%rates.length;localStorage.setItem('lite-rate',ri);rate.textContent=rates[ri]+'×';
-if(state!=='idle'){speak.cancel();idx=Math.max(0,idx-1);state='playing';listen.textContent='❚❚ Pause';next()}};
-addEventListener('pagehide',stop)})()</script>"""
-
-# The home page's "★ Saved" link shows how many stories are saved on this device.
-SAVED_COUNT_JS = """<script>try{var n=JSON.parse(localStorage.getItem('lite-saved')||'[]').length;
-var l=document.getElementById('saved-link');if(l&&n)l.textContent='★ Saved ('+n+')'}catch(e){}</script>"""
-
-
-def render_saved():
-    """Saved stories: kept on the device, so the page draws them itself."""
-    script = """<script>(function(){function load(){try{return JSON.parse(localStorage.getItem('lite-saved')||'[]')}catch(e){return[]}}
-var box=document.getElementById('saved');function esc(s){var d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
-function draw(){var list=load();if(!list.length){box.innerHTML='<p class="err">Nothing saved yet. Tap ☆ Save on any story to keep it here.</p>';return}
-box.innerHTML=list.map(function(s,i){return '<div class="saved-row"><a href="'+esc(s.link)+'"><span class="t">'+esc(s.title)+'</span><small>'+
-esc(s.outlet)+' · saved '+new Date(s.saved).toLocaleDateString([], {month:'short',day:'numeric'})+'</small></a>'+
-(s.image?'<img src="'+esc(s.image)+'" alt="" loading="lazy">':'')+'<button type="button" data-i="'+i+'" aria-label="Remove">✕</button></div>'}).join('');
-box.querySelectorAll('button').forEach(function(b){b.onclick=function(){var l=load();l.splice(+b.dataset.i,1);
-localStorage.setItem('lite-saved',JSON.stringify(l));draw()}})}draw()})()</script>"""
-    return page_html(None, "Saved · News Lite", '<h1 class="hub">Saved stories</h1><div id="saved"></div>' + script,
-                     back=True)
+else if(navigator.clipboard)navigator.clipboard.writeText(url).then(function(){b('share').textContent='Link copied'})}})()</script>"""
 
 
 # --------------------------------------------------------------------------- search across every outlet
@@ -1499,8 +1442,6 @@ def make_handler(sites):
                                     "Couldn't load the news feed. Pull to refresh.")
             if path == "/search":
                 return self.global_search(urllib.parse.parse_qs(url.query))
-            if path == "/saved":
-                return self.send_html(render_saved())
             if path.startswith("/go/") or path == "/go":
                 # /go/<article URL> (or /go?url=...): open any article in the reader that handles its site.
                 target = self.path[len("/go/"):] if path.startswith("/go/") else \

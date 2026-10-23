@@ -73,14 +73,13 @@ build.
 
 **Home page extras** (feed switch on; lite/extras.py, refreshed in the background with each newsstand build):
 a Today line (date, Seattle weather from Open-Meteo, the S&P 500 / Dow / Nasdaq from Yahoo, linking to Classic
-Finance, and a link to saved stories); **Trending searches** from Google Trends' daily RSS (Washington, then
+Finance); **Trending searches** from Google Trends' daily RSS (Washington, then
 the US), each with how many News Lite stories match; and **Most covered right now**, names in the headlines of
 3+ outlets. Each chip is a search of every outlet; a trending term's search also lists Google's news links for
 it ("Around the web", opened through /go/).
 
-**Article extras**: reading time; Listen (the browser's speech synthesis, paragraph by paragraph, with a speed
-button); text size A−/A+ (remembered); Share (the original article's address); Save (kept on the device in
-localStorage, listed at `/saved`); and **Also covering this story**: the same story at other outlets, matched
+**Article extras**: reading time; text size A−/A+ (remembered); Share (the original article's address); and
+**Also covering this story**: the same story at other outlets, matched
 by shared headline words against the outlets' current front pages.
 
 **Opening any link: `/go/<article URL>`** (used by Classic Finance's news). It redirects to the reader page
