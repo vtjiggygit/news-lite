@@ -1,45 +1,49 @@
-"""The Points Guy, read from the Next.js data (__NEXT_DATA__) its pages embed.
+"""The Points Guy, read from its server-rendered pages (since its October 2026 redesign the pages no longer
+embed Next.js page data).
 
-Article bodies are Mobiledoc documents; they're rendered here with only the editorial pieces
-(text, lists, figures, headings, tables). Credit-card offer widgets, sponsored tiles and promo
-blocks are left out.
+The front page is the homepage's story cards, with times and sections from the RSS feed (the 20 newest stories,
+in full). An article is the page's editorial body (`article[class*=editorial-body]`) with the page's schema.org
+data; its ad slots and card-offer boxes are left out, and pictures come from TPG's image CDN at a phone-friendly
+size. If a page ever comes without that body, a story still in the feed is shown from the feed's text.
 """
 
-import html
 import re
 import time
 import urllib.parse
+import xml.etree.ElementTree as ET
 
-from lite.core import NotAnArticle, Site, clean_html, next_data, parse_time, plain_text, story
+from bs4 import BeautifulSoup
+
+from lite.core import NotAnArticle, Site, clean_html, ld_json, link_stories, parse_time, plain_text, story
+from lite.sites.feeds import NS, feed_items
 
 ORIGIN = "https://thepointsguy.com"
-# Front-page lists worth reading, in page order. The rest of the page is card offers and promos.
-FRONT_SECTIONS = [("Top stories", ("breaking", "articles")), ("Latest", ("news", "latest")),
-                  ("Aviation", ("news", "aviation")), ("Credit cards", ("news", "cards")),
-                  ("Hotels", ("news", "hotels")), ("Loyalty", ("news", "loyalty")), ("Cruises", ("news", "cruises"))]
+FEED_URL = ORIGIN + "/feed/"
+FEED_TTL = 600
 ARTICLE_PATH = re.compile(r"(?:/[a-z0-9-]+){1,3}/?")
 # Credit-card review pages are affiliate product pages (and a different page type), not articles.
 NOT_ARTICLE_PREFIXES = ("/credit-cards/reviews/",)
 NOT_ARTICLE = {"oc", "apply", "author", "tag", "category", "topic", "search", "newsletters", "about", "privacy-policy",
                "terms-of-use", "contact", "careers", "points-valuations", "card-offers"}
-MARKUP_TAGS = {"a", "b", "strong", "em", "i", "u", "sub", "sup", "code", "s"}
-SECTION_TAGS = {"p", "h2", "h3", "h4", "blockquote"}
+# Ad slots ("lg:hidden" boxes that say "Advertisement"), card-offer boxes (asides, dropped anyway) and CTAs.
+BODY_DROP = ['[class~="lg:hidden"]', "[class*=card-offer]", "[class*=cta]", "[class*=newsletter]"]
 # Disclaimers and plugs TPG adds around card mentions.
-JUNK = re.compile(r"(?i)^(?:for rates and fees (?:on|of) |the information for .{0,120} has been collected independently|editorial disclaimer|"
-                  r"opinions expressed here|this post contains references to products|editor'?s note: this is a "
-                  r"recurring post|related:|daily newsletter|sign up for|for rates and fees of|"
-                  r"enrollment (?:is )?required)")
+JUNK = re.compile(r"(?i)^(?:for rates and fees (?:on|of) |the information for .{0,120} has been collected independently|"
+                  r"editorial disclaimer|opinions expressed here|this post contains references to products|"
+                  r"editor'?s note: this is a recurring post|related:|daily newsletter|sign up for|"
+                  r"enrollment (?:is )?required|advertisement$)")
 RELATED_LIMIT = 8
+
+
+def section_of(path):
+    """ "/credit-cards/…" -> "Credit cards" (the feed has no categories)."""
+    first = path.strip("/").split("/")[0]
+    return first.replace("-", " ").capitalize() if first else ""
 
 
 def resized(src, width):
     """TPG's image CDN resizes on request; the originals are ~2400px."""
     return f"{src.split('?')[0]}?width={width}" if src else ""
-
-
-def is_sponsored(tile):
-    return bool(tile.get("showPartnerBadge") or tile.get("partnerBadgeText") or tile.get("sponsorship")
-                or tile.get("campaignId") not in (None, "", "None"))
 
 
 class PointsGuy(Site):
@@ -52,11 +56,14 @@ class PointsGuy(Site):
     origin = ORIGIN
     group = "Points & travel"
 
+    def __init__(self):
+        super().__init__()
+        self.posts = {}       # source path -> the feed item (with its full text), kept as stories leave the feed
+        self.feed_loaded = 0
+
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
         segments = [s for s in parts.path.split("/") if s]
-        # Articles have multi-word slugs. One-word slugs are topic hubs (/cruise/norwegian/), and short
-        # /credit-cards/ slugs are card product or category pages (/credit-cards/capital-one-venture/).
         # Articles have multi-word slugs; one-word slugs are topic hubs (/cruise/norwegian/). Card reviews
         # ("/credit-cards/…-card-review/") are affiliate product pages, and two-word /cruise/ slugs are
         # cruise-line hubs (/cruise/paul-gauguin/). Other product pages look like articles and get the
@@ -71,147 +78,102 @@ class PointsGuy(Site):
             return parts.path
         return None
 
-    def tile_story(self, tile, kicker_from_category=True):
-        if not isinstance(tile, dict) or is_sponsored(tile):
-            return None
-        link = self.local_link(tile.get("pathname") or tile.get("url"))
-        if not link or not tile.get("title"):
-            return None
-        src = (tile.get("featuredImage") or {}).get("src") or ""
-        st = story(tile["title"], link, image=resized(src, 240), published=parse_time(tile.get("published")),
-                   kicker=(tile.get("category") or {}).get("name", "") if kicker_from_category else "")
-        st["lead_image"] = resized(src, 720)
+    @staticmethod
+    def key_of(path):
+        return path.rstrip("/")
+
+    def feed(self):
+        """{path without trailing slash: item}: the RSS feed's stories, reloaded at most every FEED_TTL seconds."""
+        if time.time() - self.feed_loaded < FEED_TTL and self.posts:
+            return self.posts
+        xml = self.fetcher.get(FEED_URL, accept="application/rss+xml, application/xml;q=0.9, */*;q=0.8")[1]
+        texts = {(i.findtext("link") or "").strip(): i.findtext("content:encoded", namespaces=NS) or ""
+                 for i in ET.fromstring(xml.encode("utf-8")).iter("item")}
+        for item in feed_items(xml):
+            path = self.read_path(item["link"])
+            if path:
+                self.posts[self.key_of(path)] = dict(item, content=texts.get(item["link"], ""), path=path)
+        self.feed_loaded = time.time()
+        return self.posts
+
+    def feed_story(self, item):
+        st = story(item["title"], self.local_link(ORIGIN + item["path"]), image=resized(item["image"], 300),
+                   summary=item["summary"], published=item["published"],
+                   kicker=(item["categories"] or [""])[0] or section_of(item["path"]))
+        st["lead_image"] = resized(item["image"], 900)
         return st
 
     # -- front page
     def front(self):
-        page = self.page_data("/")
-        sections_data = page.get("sections")
-        if not sections_data:
-            raise RuntimeError("TPG sent its homepage without its page data")
-        sections, seen = [], set()
-        for name, (group, key) in FRONT_SECTIONS:
-            stories = []
-            for tile in (sections_data.get(group) or {}).get(key) or []:
-                st = self.tile_story(tile)
-                if st and st["link"] not in seen:
-                    seen.add(st["link"])
-                    stories.append(st)
-            if stories:
-                sections.append((name, stories))
-        return {"sections": sections}
-
-    def page_data(self, path, tries=3):
-        """The page's Next.js pageProps. TPG now and then sends pages without them (sometimes twice in a row),
-        so it's asked up to `tries` times, a moment apart."""
-        for attempt in range(tries):
-            props = (next_data(self.fetcher.get(ORIGIN + path)[1]).get("props") or {}).get("pageProps") or {}
-            if props.get("sections") or props.get("propsType"):
-                return props
-            if attempt < tries - 1:
-                time.sleep(0.7)
-        return {}
+        soup = BeautifulSoup(self.fetcher.get(ORIGIN + "/")[1], "lxml")
+        stories = link_stories(soup.body or soup, self.local_link, skip=soup.find_all(["nav", "footer", "header"]),
+                               base=ORIGIN)
+        try:
+            feed = self.feed()
+        except Exception:
+            feed = {}  # the homepage alone is enough
+        shown = set()
+        for st in stories:
+            item = feed.get(self.key_of(st["link"].split("/read", 1)[1]))
+            st["lead_image"] = resized(st["image"], 900)
+            st["image"] = resized(st["image"], 300)
+            if item:
+                st["published"] = st["published"] or item["published"]
+                st["summary"] = st["summary"] or item["summary"]
+            st["kicker"] = st["kicker"] or section_of(st["link"].split("/read", 1)[1])
+            shown.add(st["link"])
+        newest = sorted((i for i in feed.values() if i.get("published")), key=lambda i: i["published"], reverse=True)
+        latest = [self.feed_story(i) for i in newest[:20]]
+        latest = [st for st in latest if st["link"] not in shown]
+        sections = [("Top stories", stories[:20]), ("Latest", latest), ("More stories", stories[20:])]
+        return {"sections": [(name, sts) for name, sts in sections if sts]}
 
     # -- article page
     def article(self, path):
-        final_url = ORIGIN + path
-        props = self.page_data(path)
-        if not props:
-            raise RuntimeError(f"TPG sent {path} without its page data")  # shown as "try again", not cached
-        if props.get("propsType") != "Article":
-            raise NotAnArticle(props.get("propsType"))
-        queries = (props.get("dehydratedState") or {}).get("queries") or []
-        def query_data(prefix):
-            return next((((q.get("state") or {}).get("data") or {}) for q in queries
-                         if q.get("queryHash", "").startswith(prefix)), {})
-        art = query_data('["Article"').get("article")
-        if not art:
-            raise NotAnArticle(path)
-        tiles = (query_data('["FilteredArticleTiles"').get("filteredArticleTiles") or {}).get("baseArticles")
-        authors = ((art.get("authors") or {}).get("primaryAuthors") or [])
-        image = art.get("featuredImage") or {}
+        final_url, page = self.fetcher.get(ORIGIN + path)
+        soup = BeautifulSoup(page, "lxml")
+        ld = ld_json(soup, {"NewsArticle", "Article", "BlogPosting", "Review"})
+        body = soup.select_one("article[class*=editorial-body]")
+        item = None
+        if body is None or len(body.get_text(strip=True)) < 200:
+            item = self.feed().get(self.key_of(path))
+            if not item or not item.get("content"):
+                raise NotAnArticle(path)
+            body = BeautifulSoup(item["content"], "lxml").body
+        for img in body.find_all("img"):
+            if "runway-media" in (img.get("src") or ""):
+                img["src"] = resized(img["src"], 900)
+            img.attrs.pop("srcset", None)
+        authors = ld.get("author") or []
+        authors = [authors] if isinstance(authors, dict) else authors
+        image = ld.get("image")
+        image = image[0] if isinstance(image, list) and image else image
+        image = image.get("url") if isinstance(image, dict) else image
+        section = ld.get("articleSection")
         return {
-            "title": plain_text(art.get("title")),
-            "dek": plain_text(art.get("description")),
-            "byline": ", ".join(plain_text(a.get("name")) for a in authors if a.get("name")),
-            "published": parse_time(art.get("published")),
-            "image": resized(image.get("src"), 900),
-            "caption": plain_text(image.get("credit")),
-            "body": clean_html(self.mobiledoc(art.get("content") or {}), ORIGIN, self.local_link, junk_text=JUNK),
+            "title": plain_text(ld.get("headline")) or (item or {}).get("title") or plain_text(str(soup.find("h1") or "")),
+            "dek": plain_text(ld.get("description")),
+            "byline": ", ".join(plain_text(a.get("name")) for a in authors if isinstance(a, dict) and a.get("name"))
+                      or (item or {}).get("author", ""),
+            "published": parse_time(ld.get("datePublished")) or (item or {}).get("published"),
+            "image": resized(image, 900) if isinstance(image, str) and image.startswith("https://")
+                     else resized((item or {}).get("image", ""), 900),
+            "caption": "",
+            "body": clean_html(body, ORIGIN, self.local_link, drop=BODY_DROP, junk_text=JUNK),
             "source": final_url,
-            "kicker": plain_text((art.get("category") or {}).get("name")),
-            "related": self.related(path, art.get("relatedStories") or [], tiles or []),
+            "kicker": plain_text(section[0] if isinstance(section, list) and section else section)
+                      or ((item or {}).get("categories") or [""])[0],
+            "related": self.related(path),
         }
 
-    def related(self, path, related_stories, tiles):
-        """TPG's related stories for this article; when it has none, the tiles it recommends instead."""
-        for heading, items in (("Related stories", related_stories), ("More from The Points Guy", tiles)):
-            stories = []
-            for item in items:
-                st = self.tile_story(item, kicker_from_category=False)
-                if st and st["link"] != self.local_link(ORIGIN + path) and len(stories) < RELATED_LIMIT:
-                    stories.append(st)
-            if stories:
-                return [(heading, stories)]
-        return []
-
-    # -- Mobiledoc (https://github.com/bustle/mobiledoc-kit/blob/master/MOBILEDOC.md) to HTML
-    def mobiledoc(self, doc):
-        markups, atoms, cards = doc.get("markups") or [], doc.get("atoms") or [], doc.get("cards") or []
-
-        def markers_html(markers):
-            out, open_tags = [], []
-            for marker in markers:
-                kind, opens, closes, value = marker[:4]
-                for index in opens:
-                    tag = markups[index][0].lower() if index < len(markups) else "span"
-                    attrs = markups[index][1] if index < len(markups) and len(markups[index]) > 1 else []
-                    pairs = dict(zip(attrs[::2], attrs[1::2]))
-                    tag = tag if tag in MARKUP_TAGS else "span"
-                    out.append(f'<a href="{html.escape(pairs.get("href", ""))}">' if tag == "a" else f"<{tag}>")
-                    open_tags.append(tag)
-                if kind == 0:
-                    out.append(html.escape(str(value)))
-                elif isinstance(value, int) and value < len(atoms) and len(atoms[value]) > 1:
-                    out.append(html.escape(str(atoms[value][1])))  # atom: [name, text, payload]
-                for _ in range(min(closes, len(open_tags))):
-                    out.append(f"</{open_tags.pop()}>")
-            out.extend(f"</{t}>" for t in reversed(open_tags))
-            return "".join(out)
-
-        parts = []
-        for section in doc.get("sections") or []:
-            kind = section[0]
-            if kind == 1:
-                tag = section[1].lower() if section[1].lower() in SECTION_TAGS else "p"
-                parts.append(f"<{tag}>{markers_html(section[2])}</{tag}>")
-            elif kind == 2:
-                parts.append(f'<figure><img src="{html.escape(resized(section[1], 900))}" alt=""></figure>')
-            elif kind == 3:
-                tag = "ol" if section[1].lower() == "ol" else "ul"
-                parts.append(f"<{tag}>" + "".join(f"<li>{markers_html(item)}</li>" for item in section[2]) + f"</{tag}>")
-            elif kind == 10 and section[1] < len(cards):
-                parts.append(self.card_html(*cards[section[1]][:2]))
-        return "".join(parts)
-
-    def card_html(self, name, payload):
-        data = (payload or {}).get(name, payload) or {}
-        esc = html.escape
-        if name in ("tpgFigure", "image", "tpgImage"):
-            image = data.get("image") or data
-            src = image.get("src") or ""
-            if not src:
-                return ""
-            caption = plain_text(data.get("caption") or image.get("caption"))
-            cap = f"<figcaption>{esc(caption)}</figcaption>" if caption else ""
-            return f'<figure><img src="{esc(resized(src, 900))}" alt="{esc(plain_text(image.get("alt")))}">{cap}</figure>'
-        if name in ("tpgH2", "tpgH3"):
-            tag = "h2" if name == "tpgH2" else "h3"
-            return f"<{tag}>{esc(plain_text(data.get('title')))}</{tag}>"
-        if name == "tpgTable":
-            rows = data.get("rows") or []
-            body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
-            return f"<table><tbody>{body}</tbody></table>" if body else ""
-        if name == "html":
-            return data.get("html") or ""
-        return ""  # card-offer widgets, newsletter call-outs, CTAs and the like
+    def related(self, path):
+        """The newest other stories from the feed."""
+        try:
+            feed = self.feed()
+        except Exception:
+            return []
+        here = self.key_of(path)
+        newest = sorted((i for k, i in feed.items() if k != here and i.get("published")),
+                        key=lambda i: i["published"], reverse=True)
+        stories = [self.feed_story(i) for i in newest[:RELATED_LIMIT]]
+        return [("Latest from The Points Guy", stories)] if stories else []
