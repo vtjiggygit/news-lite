@@ -7,6 +7,7 @@ import urllib.parse
 from bs4 import BeautifulSoup
 
 from lite.core import NotAnArticle, Site, clean_html, ld_json, link_stories, next_data, parse_time, plain_text, story
+from lite.sites.feeds import feed_items
 
 ORIGIN = "https://www.theverge.com"
 # Articles live at /<category>/<numeric id>/<slug>.
@@ -40,8 +41,9 @@ class Verge(Site):
     group = "Tech"
 
     def read_path(self, url):
-        parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
-        if parts.netloc in ("www.theverge.com", "theverge.com") and ARTICLE_PATH.fullmatch(parts.path):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        host = urllib.parse.urlsplit(self.origin).netloc
+        if parts.netloc in (host, host.removeprefix("www.")) and ARTICLE_PATH.fullmatch(parts.path):
             return parts.path
         return None
 
@@ -75,7 +77,7 @@ class Verge(Site):
         return {"sections": [(name, stories) for name, stories in sections if name and stories]}
 
     def article(self, path):
-        final_url, page = self.fetcher.get(ORIGIN + path)
+        final_url, page = self.fetcher.get(self.origin + path)
         soup = BeautifulSoup(page, "lxml")
         ld = ld_json(soup, {"NewsArticle", "Article", "Review", "BlogPosting"})
         first = soup.select_one(".duet--article--article-body-component")
@@ -95,14 +97,14 @@ class Verge(Site):
             "published": parse_time(ld.get("datePublished")),
             "image": image if isinstance(image, str) and image.startswith("https://") else "",
             "caption": "",
-            "body": clean_html(container, ORIGIN, self.local_link, drop=BODY_DROP, junk_text=JUNK),
+            "body": clean_html(container, self.origin, self.local_link, drop=BODY_DROP, junk_text=JUNK),
             "source": final_url,
             "kicker": plain_text(section[0] if isinstance(section, list) and section else section),
             "related": self.related(soup, path),
         }
 
     def related(self, soup, path):
-        here = self.local_link(ORIGIN + path)
+        here = self.local_link(self.origin + path)
         lists = []
         box = soup.select_one(".duet--article--related")
         if box:
@@ -123,3 +125,26 @@ class Verge(Site):
             if stories:
                 related.append((title, stories[:RELATED_LIMIT]))
         return related
+
+
+class FieldGulls(Verge):
+    """Field Gulls, SB Nation's Seattle Seahawks site: Vox Media's platform, like The Verge, so articles are read
+    the same way; the front page comes from its RSS feed."""
+    key = "fieldgulls"
+    slug = "fieldgulls"
+    name = "Field Gulls"
+    brand = "Field Gulls"
+    tagline = "Seattle Seahawks news and analysis"
+    accent = "#002244"
+    origin = "https://www.fieldgulls.com"
+    group = "Sports"
+
+    def front(self):
+        stories = []
+        for item in feed_items(self.fetcher.get(self.origin + "/rss/index.xml", accept="application/atom+xml, */*")[1]):
+            link = self.local_link(item["link"])
+            if link:
+                st = story(item["title"], link, image=item["image"], summary=item["summary"], published=item["published"])
+                st["lead_image"] = item["image"]
+                stories.append(st)
+        return {"sections": [("Latest", stories)]} if stories else {"sections": []}

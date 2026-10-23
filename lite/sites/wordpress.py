@@ -17,6 +17,11 @@ POST_PATH = re.compile(r"/(?:[a-z0-9-]+/){0,6}[a-z0-9]+(?:-[a-z0-9]+){2,}/?")
 RELATED_LIMIT = 8
 
 
+def rendered(value):
+    """A post field's HTML: WordPress gives {"rendered": ...}; some sites' APIs give the string itself."""
+    return value.get("rendered") if isinstance(value, dict) else (value or "")
+
+
 def featured(post, size="medium_large"):
     media = ((post.get("_embedded") or {}).get("wp:featuredmedia") or [{}])[0] or {}
     sizes = (media.get("media_details") or {}).get("sizes") or {}
@@ -84,8 +89,8 @@ class WordPress(Site):
         link = self.local_link(post.get("link"))
         if not link:
             return None
-        st = story((post.get("title") or {}).get("rendered"), link, image=featured(post, image_size),
-                   summary=(post.get("excerpt") or {}).get("rendered"), published=post_time(post),
+        st = story(rendered(post.get("title")), link, image=featured(post, image_size),
+                   summary=rendered(post.get("excerpt")), published=post_time(post),
                    kicker=first_category(post))
         st["lead_image"] = featured(post)
         return st
@@ -122,13 +127,13 @@ class WordPress(Site):
         if not byline and page:
             byline = page_author(page)
         return {
-            "title": plain_text((post.get("title") or {}).get("rendered")),
+            "title": plain_text(rendered(post.get("title"))),
             "dek": "",
             "byline": byline,
             "published": post_time(post),
             "image": featured(post, "large"),
             "caption": "",
-            "body": clean_html(self.prepare_content((post.get("content") or {}).get("rendered") or ""), self.origin, self.local_link,
+            "body": clean_html(self.prepare_content(rendered(post.get("content"))), self.origin, self.local_link,
                                drop=self.body_drop, junk_text=self.junk_text, strip_text=self.strip_text),
             "source": source,
             "kicker": first_category(post),

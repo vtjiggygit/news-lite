@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 
 from lite.core import NotAnArticle, clean_html, ld_json, link_stories, plain_text
 from lite.sites.finance import HtmlOutlet, ld_fields
-from lite.sites.wordpress import WordPress
+from lite.sites.wordpress import WordPress, page_author
 
 # Deal round-ups and "on sale" posts are readable but kept off front pages, like CNET's.
 DEALS = re.compile(r"/read/(?:[^/]+/)*(?:deals?-|[^/]*-(?:deals?|on-sale|sale)(?:-|/|$))")
@@ -175,3 +175,143 @@ class WallSt247(WordPress):
     junk_text = re.compile(r"(?i)^(?:sponsored:|the post .* appeared first|get our free|"
                            r"want to retire early|take this quiz|find a qualified financial advisor|"
                            r"\(sponsor\)|data sources:)")
+
+
+class TechCrunch(WordPress):
+    key = "techcrunch"
+    slug = "techcrunch"
+    name = "TechCrunch"
+    brand = "TechCrunch"
+    tagline = "Startups, venture capital and big tech"
+    accent = "#0a9e01"
+    origin = "https://techcrunch.com"
+    group = "Tech"
+    not_posts = frozenset({"events", "podcasts", "video", "storyline", "newsletters"})
+    front_skip = DEALS
+    front_embed = "wp:featuredmedia"  # its API is slow with authors and categories pulled in too
+    body_drop = ["[class*=newsletter]", "[class*=event-promo]", "[class*=marketing]", ".wp-block-buttons"]
+    junk_text = re.compile(r"(?i)^(?:techcrunch event|save up to|register now|join us at|sign up for)")
+
+
+class NineToFiveMac(WordPress):
+    key = "9to5mac"
+    slug = "9to5mac"
+    name = "9to5Mac"
+    brand = "9to5Mac"
+    tagline = "Apple, iPhone and Mac news"
+    accent = "#1d6fbd"
+    origin = "https://9to5mac.com"
+    group = "Tech"
+    front_skip = DEALS
+    body_drop = NineToFiveGoogle.body_drop + ["[class*=ninetofive-mac-toys]"]
+    junk_text = re.compile(r"(?i)^(?:ftc: we use income earning|add 9to5mac to your google news|"
+                           r"you.re reading 9to5mac|check out 9to5mac on youtube|9to5mac is brought to you by)"
+                           r"|is the tech newsletter that")
+
+
+class Electrek(WordPress):
+    key = "electrek"
+    slug = "electrek"
+    name = "Electrek"
+    brand = "Electrek"
+    tagline = "Electric cars, e-bikes and clean energy"
+    accent = "#00965e"
+    origin = "https://electrek.co"
+    group = "Tech"
+    front_skip = DEALS
+    body_drop = NineToFiveGoogle.body_drop + ["[class*=green-deals]"]
+    junk_text = re.compile(r"(?i)^(?:ftc: we use income earning|add electrek to your google news|"
+                           r"you.re reading electrek|check out electrek on youtube|if you live in an area that)")
+
+
+class TheHill(WordPress):
+    """Its pages turn readers away, but its WordPress API is open, and that is all the reader needs."""
+    key = "thehill"
+    slug = "thehill"
+    name = "The Hill"
+    brand = "The Hill"
+    tagline = "Politics and policy from Washington"
+    accent = "#0f3d6e"
+    origin = "https://thehill.com"
+    group = "News"
+    not_posts = frozenset({"video", "people", "hilltv", "newsletter-signup", "resources", "lists"})
+    body_drop = ["[class*=newsletter]", "[class*=related]", "[class*=video]", ".wp-block-buttons"]
+    junk_text = re.compile(r"(?i)^(?:copyright \d{4} nexstar|for the latest news, weather|"
+                           r"the views expressed by contributors)")
+
+
+class Quanta(WordPress):
+    key = "quanta"
+    slug = "quanta"
+    name = "Quanta Magazine"
+    brand = "Quanta"
+    tagline = "Math, physics, biology and computer science"
+    accent = "#cc3333"
+    origin = "https://www.quantamagazine.org"
+    group = "Science"
+    junk_text = re.compile(r"(?i)^(?:get highlights of the most important news|sign up for)")
+
+    def article(self, path):
+        # Its API leaves the post's text empty (it's built from custom blocks), so the text comes from the page.
+        a = super().article(path)
+        if len(plain_text(a["body"])) < 200:
+            soup = BeautifulSoup(self.fetcher.get(a["source"])[1], "lxml")
+            a["body"] = "".join(clean_html(block, self.origin, self.local_link, junk_text=self.junk_text)
+                                for block in soup.select(".post__content"))
+            a["byline"] = a["byline"] or page_author(soup)
+        if len(plain_text(a["body"])) < 200:
+            raise NotAnArticle(path)
+        return a
+
+
+class DoctorOfCredit(WordPress):
+    key = "doctorofcredit"
+    slug = "doc"
+    name = "Doctor of Credit"
+    brand = "Doctor of Credit"
+    tagline = "Bank bonuses, credit card deals and points"
+    accent = "#2b6e3f"
+    origin = "https://www.doctorofcredit.com"
+    group = "Points & travel"
+    not_posts = frozenset({"best-current-credit-card-sign-up-bonuses", "best-bank-account-bonuses", "go"})
+    body_drop = ["[class*=card-offer]", "[class*=apply]", ".wp-block-buttons", "[class*=sharedaddy]"]
+    junk_text = re.compile(r"(?i)^(?:hat tip to|view the discussion thread|advertiser disclosure)")
+
+
+class GeekWire(WordPress):
+    key = "geekwire"
+    slug = "geekwire"
+    name = "GeekWire"
+    brand = "GeekWire"
+    tagline = "Seattle and Pacific Northwest tech news"
+    accent = "#00698f"
+    origin = "https://www.geekwire.com"
+    group = "Seattle"
+    not_posts = frozenset({"events", "jobs", "podcasts", "sponsor", "newsletters", "calendar"})
+    body_drop = ["[class*=newsletter]", "[class*=sponsor]", ".wp-block-buttons", "[class*=gw-ad]"]
+    junk_text = re.compile(r"(?i)^(?:related:|subscribe to geekwire|sign up for)")
+
+
+class MyNorthwest(WordPress):
+    key = "mynorthwest"
+    slug = "mynorthwest"
+    name = "MyNorthwest"
+    brand = "MyNorthwest"
+    tagline = "Seattle news from KIRO Newsradio"
+    accent = "#b01e23"
+    origin = "https://mynorthwest.com"
+    group = "Seattle"
+    # Stories: /<section>/<slug>/<id>
+    ARTICLE_PATH = re.compile(r"/[a-z0-9-]+/[a-z0-9]+(?:-[a-z0-9]+)+/\d+/?")
+    not_posts = frozenset({"listen", "shows", "contests", "sponsored"})
+    body_drop = ["[class*=newsletter]", "[class*=related]", ".wp-block-buttons"]
+    junk_text = re.compile(r"(?i)^(?:read more|listen to|follow .* on (?:x|twitter))")
+
+    def read_path(self, url):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        if parts.netloc in self.hosts and self.ARTICLE_PATH.fullmatch(parts.path):
+            return parts.path
+        return None
+
+    def post_slug(self, path):
+        return [s for s in path.split("/") if s][-2]

@@ -73,6 +73,10 @@ class Valnet(Site):
         content = soup.select_one("#article-body")
         if not ld or content is None or len(content.get_text(strip=True)) < 200:
             raise NotAnArticle(path)
+        # In-text links to the site's own pages sit in "display-card-hyperlink" spans; keep their words (only
+        # the story cards are dropped).
+        for span in content.select("[class*=display-card-hyperlink]"):
+            span.unwrap()
         authors = ld.get("author") or []
         authors = [authors] if isinstance(authors, dict) else authors
         image = ld.get("image")
@@ -120,3 +124,25 @@ class AndroidPolice(Valnet):
     accent = "#5a8f00"
     origin = "https://www.androidpolice.com"
     group = "Tech"
+
+
+class HowToGeek(Valnet):
+    key = "howtogeek"
+    slug = "howtogeek"
+    name = "How-To Geek"
+    brand = "How-To Geek"
+    tagline = "Tech explained: how-tos, Linux, Windows"
+    accent = "#2a6db0"
+    origin = "https://www.howtogeek.com"
+    group = "Tech"
+
+
+class SimpleFlying(Valnet):
+    key = "simpleflying"
+    slug = "simpleflying"
+    name = "Simple Flying"
+    brand = "Simple Flying"
+    tagline = "Airlines, aircraft and aviation news"
+    accent = "#0b6fa4"
+    origin = "https://simpleflying.com"
+    group = "Points & travel"

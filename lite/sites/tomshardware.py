@@ -1,4 +1,5 @@
-"""Tom's Hardware, read from its server-rendered pages (#article-body + ld+json).
+"""Tom's Hardware, read from its server-rendered pages (#article-body + ld+json). Its reader is shared by the
+other Future plc sites (lite/sites/future.py).
 
 Tom's Hardware Premium stories are for paying members, so they aren't shown here: they open as a note with
 a link to the original. Deals, "best X" buying guides, coupons and live blogs are kept off the front page.
@@ -9,7 +10,8 @@ import urllib.parse
 
 from bs4 import BeautifulSoup
 
-from lite.core import NotAnArticle, NotAvailable, Site, clean_html, ld_json, link_stories, parse_time, plain_text
+from lite.core import (NotAnArticle, NotAvailable, Site, clean_html, img_url, ld_json, link_stories, parse_time,
+                       plain_text, story)
 
 ORIGIN = "https://www.tomshardware.com"
 # Articles: /<section>[/<subsection>...]/<slug of five or more words>
@@ -29,40 +31,68 @@ SECTIONS = {"pc-components": "PC components", "tech-industry": "Tech industry", 
             "maker-stem": "Maker", "raspberry-pi": "Raspberry Pi", "phones": "Phones", "service-providers": "Internet"}
 
 
-def section_of(path):
-    return SECTIONS.get(path.strip("/").split("/")[0], "")
+class FuturePlc(Site):
+    """A Future plc site (Tom's Hardware, Space.com, Live Science, Kiplinger): the same page template, so the
+    same reader. Subclasses set the origin, the article path pattern and what's kept off the front page."""
+    article_path = ARTICLE_PATH
+    off_front = OFF_FRONT
+    sections = {}
+    junk = JUNK
 
-
-class TomsHardware(Site):
-    key = "tomshardware"
-    slug = "tomshardware"
-    name = "Tom's Hardware"
-    brand = "Tom's Hardware"
-    tagline = "PC hardware news and reviews"
-    accent = "#c41e3a"
-    origin = ORIGIN
-    group = "Tech"
+    @property
+    def hosts(self):
+        host = urllib.parse.urlsplit(self.origin).netloc
+        return {host, host.removeprefix("www.")}
 
     def read_path(self, url):
-        parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
-        if parts.netloc in ("www.tomshardware.com", "tomshardware.com") and ARTICLE_PATH.fullmatch(parts.path):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        if parts.netloc in self.hosts and self.article_path.fullmatch(parts.path):
             return parts.path
         return None
 
+    def section_of(self, path):
+        """The story's section, from its first path segment: named in `sections`, else that segment."""
+        first = path.strip("/").split("/")[0]
+        if self.sections:
+            return self.sections.get(first, "")
+        return first.replace("-", " ").capitalize()
+
+    def cards(self, soup):
+        """Stories from the homepage's listing cards (a.article-link, or a.wdn-listv2-item-link in the newer
+        template): the headline is the card's aria-label or title element, not its whole text, which also holds
+        the byline and the summary."""
+        stories, seen = [], set()
+        for a in soup.select("a.article-link[href], a.wdn-listv2-item-link[href]"):
+            link = self.local_link(a["href"])
+            title = a.get("aria-label") or a.select_one(".article-name, [class*=item-content-title]")
+            title = title if isinstance(title, str) else (title.get_text(" ", strip=True) if title else "")
+            if not link or link in seen or len(title) < 15:
+                continue
+            seen.add(link)
+            figure = a.select_one("[data-original]")
+            image = figure["data-original"] if figure else img_url(a.find("img"), 400, self.origin)
+            synopsis, when = a.select_one(".synopsis, [class*=item-content-strapline]"), a.find("time")
+            st = story(title, link, image=image, summary=synopsis.get_text(" ", strip=True) if synopsis else "",
+                       published=parse_time(when.get("datetime")) if when else None)
+            st["lead_image"] = image
+            stories.append(st)
+        return stories
+
     def front(self):
-        soup = BeautifulSoup(self.fetcher.get(ORIGIN + "/")[1], "lxml")
+        soup = BeautifulSoup(self.fetcher.get(self.origin + "/")[1], "lxml")
         skip = soup.find_all(["nav", "footer"]) + soup.select("header.header, #main-nav, [class*=menu]")
-        stories = [st for st in link_stories(soup.body or soup, self.local_link, skip=skip, base=ORIGIN)
-                   if not OFF_FRONT.search(st["link"].split("/read", 1)[1])]
+        stories = self.cards(soup)
+        if len(stories) < 8:  # a homepage without the usual cards
+            stories = link_stories(soup.body or soup, self.local_link, skip=skip, base=self.origin)
+        stories = [st for st in stories if not self.off_front.search(st["link"].split("/read", 1)[1])]
         for st in stories:
-            st["kicker"] = section_of(st["link"].split("/read", 1)[1])
+            st["kicker"] = self.section_of(st["link"].split("/read", 1)[1])
         return {"sections": [(n, s) for n, s in (("Latest", stories[:25]), ("More stories", stories[25:])) if s]}
 
     def article(self, path):
-        final_url, page = self.fetcher.get(ORIGIN + path)
+        final_url, page = self.fetcher.get(self.origin + path)
         if re.search(r"isPremium\s*=\s*true", page):
-            raise NotAvailable("This is a Tom's Hardware Premium story, for paying members, so it opens on "
-                               "Tom's Hardware.")
+            raise NotAvailable(f"This is a {self.name} Premium story, for paying members, so it opens on {self.name}.")
         soup = BeautifulSoup(page, "lxml")
         # Reviews describe the product instead of the article, so fall back to the page's meta tags.
         ld = ld_json(soup, {"NewsArticle", "Article", "Review", "BlogPosting", "TechArticle"})
@@ -85,8 +115,20 @@ class TomsHardware(Site):
             "published": parse_time(ld.get("datePublished") or meta.get("article:published_time")),
             "image": image if isinstance(image, str) and image.startswith("https://") else "",
             "caption": "",
-            "body": clean_html(body, ORIGIN, self.local_link, drop=BODY_DROP, junk_text=JUNK),
+            "body": clean_html(body, self.origin, self.local_link, drop=BODY_DROP, junk_text=self.junk),
             "source": final_url,
-            "kicker": section_of(path),
+            "kicker": self.section_of(path),
             "related": [],
         }
+
+
+class TomsHardware(FuturePlc):
+    key = "tomshardware"
+    slug = "tomshardware"
+    name = "Tom's Hardware"
+    brand = "Tom's Hardware"
+    tagline = "PC hardware news and reviews"
+    accent = "#c41e3a"
+    origin = ORIGIN
+    group = "Tech"
+    sections = SECTIONS
