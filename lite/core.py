@@ -527,10 +527,6 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .web a{display:block;padding:11px 0;border-bottom:1px solid var(--line)}
 .web a b{display:block;font-size:16px;line-height:1.35}
 .web a small{color:var(--muted);font-size:13px}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
-.tools button{display:flex;align-items:center;gap:5px;height:34px;padding:0 12px;border:1px solid var(--line);
-  border-radius:999px;background:var(--bg);color:var(--fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-article .body{font-size:calc(1em + var(--step,0) * 1.5px)}
 .cover{margin-top:26px}
 .stand{padding:0 0 16px;border-bottom:1px solid var(--line)}
 .stand-h{display:flex;align-items:center;gap:9px;padding:14px 0 9px;font-size:17px;font-weight:700}
@@ -974,10 +970,6 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
         parts.append(f'<p class="dek">{esc(a["dek"])}</p>')
     if meta:
         parts.append(f'<div class="meta">{esc(meta)}</div>')
-    parts.append(f'<div class="tools" data-title="{esc(a["title"])}" data-source="{esc(a["source"])}">'
-                 '<button type="button" data-act="smaller" aria-label="Smaller text">A−</button>'
-                 '<button type="button" data-act="bigger" aria-label="Bigger text">A+</button>'
-                 '<button type="button" data-act="share">↗ Share</button></div>')
     body, lead_caption = without_repeated_lead(a["body"], a.get("image"))
     if a.get("image"):
         caption_text = a.get("caption") or lead_caption
@@ -1001,19 +993,8 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
     for heading, stories in a.get("related") or []:
         parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
         parts.extend(story_row(st) for st in stories)
-    parts.append(LAST_READ_JS.format(home=list_page or site.home) + ARTICLE_TOOLS_JS)
+    parts.append(LAST_READ_JS.format(home=list_page or site.home))
     return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
-
-
-# Article tools: text size (remembered on the device) and Share (the original article's address).
-ARTICLE_TOOLS_JS = """<script>(function(){var bar=document.querySelector('.tools');if(!bar)return;
-var b=function(a){return bar.querySelector('[data-act='+a+']')};
-var step=+(localStorage.getItem('lite-step')||0);function size(){document.documentElement.style.setProperty('--step',step)}size();
-b('smaller').onclick=function(){step=Math.max(-2,step-1);localStorage.setItem('lite-step',step);size()};
-b('bigger').onclick=function(){step=Math.min(6,step+1);localStorage.setItem('lite-step',step);size()};
-b('share').onclick=function(){var url=bar.dataset.source||location.href;
-if(navigator.share)navigator.share({title:bar.dataset.title,url:url}).catch(function(){});
-else if(navigator.clipboard)navigator.clipboard.writeText(url).then(function(){b('share').textContent='Link copied'})}})()</script>"""
 
 
 # --------------------------------------------------------------------------- search across every outlet

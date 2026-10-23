@@ -78,8 +78,7 @@ the US), each with how many News Lite stories match; and **Most covered right no
 3+ outlets. Each chip is a search of every outlet; a trending term's search also lists Google's news links for
 it ("Around the web", opened through /go/).
 
-**Article extras**: reading time; text size A−/A+ (remembered); Share (the original article's address); and
-**Also covering this story**: the same story at other outlets, matched
+**Article extras**: reading time, and **Also covering this story**: the same story at other outlets, matched
 by shared headline words against the outlets' current front pages.
 
 **Opening any link: `/go/<article URL>`** (used by Classic Finance's news). It redirects to the reader page
