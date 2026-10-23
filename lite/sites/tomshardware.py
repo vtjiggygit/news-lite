@@ -53,30 +53,41 @@ class FuturePlc(Site):
         return None
 
     def section_of(self, path):
-        """The story's section, from its first path segment: named in `sections`, else that segment."""
-        first = path.strip("/").split("/")[0]
+        """The story's section, from its first path segment: named in `sections`, else that segment in title
+        case ("planet-earth" -> "Planet Earth"). Old-style paths (/12345-slug.html) have no section."""
+        segments = path.strip("/").split("/")
+        first = segments[0]
         if self.sections:
             return self.sections.get(first, "")
-        return first.replace("-", " ").capitalize()
+        if len(segments) < 2 or first[:1].isdigit():
+            return ""
+        return " ".join(w.capitalize() for w in first.split("-"))
 
     def cards(self, soup):
         """Stories from the homepage's listing cards (a.article-link, or a.wdn-listv2-item-link in the newer
         template): the headline is the card's aria-label or title element, not its whole text, which also holds
         the byline and the summary."""
-        stories, seen = [], set()
+        stories, seen = [], {}
         for a in soup.select("a.article-link[href], a.wdn-listv2-item-link[href]"):
             link = self.local_link(a["href"])
-            title = a.get("aria-label") or a.select_one(".article-name, [class*=item-content-title]")
+            # The headline element, not the topic label beside it ("wdn-listv2-item-content-title-label").
+            title = a.get("aria-label") or a.select_one(".article-name, .wdn-listv2-item-content-title")
             title = title if isinstance(title, str) else (title.get_text(" ", strip=True) if title else "")
-            if not link or link in seen or len(title) < 15:
+            label = a.select_one(".wdn-listv2-item-content-title-label, .category-link")
+            label = label.get_text(" ", strip=True) if label else ""
+            label = label[:1].upper() + label[1:]  # some labels are lowercase ("savings")
+            if link in seen:  # the same story in another block, perhaps with its topic label this time
+                seen[link]["kicker"] = seen[link]["kicker"] or label
                 continue
-            seen.add(link)
+            if not link or len(title) < 15:
+                continue
             figure = a.select_one("[data-original]")
             image = figure["data-original"] if figure else img_url(a.find("img"), 400, self.origin)
             synopsis, when = a.select_one(".synopsis, [class*=item-content-strapline]"), a.find("time")
             st = story(title, link, image=image, summary=synopsis.get_text(" ", strip=True) if synopsis else "",
-                       published=parse_time(when.get("datetime")) if when else None)
+                       published=parse_time(when.get("datetime")) if when else None, kicker=label)
             st["lead_image"] = image
+            seen[link] = st
             stories.append(st)
         return stories
 
@@ -87,8 +98,8 @@ class FuturePlc(Site):
         if len(stories) < 8:  # a homepage without the usual cards
             stories = link_stories(soup.body or soup, self.local_link, skip=skip, base=self.origin)
         stories = [st for st in stories if not self.off_front.search(st["link"].split("/read", 1)[1])]
-        for st in stories:
-            st["kicker"] = self.section_of(st["link"].split("/read", 1)[1])
+        for st in stories:  # the card's topic label, else the section in the address
+            st["kicker"] = st.get("kicker") or self.section_of(st["link"].split("/read", 1)[1])
         return {"sections": [(n, s) for n, s in (("Latest", stories[:25]), ("More stories", stories[25:])) if s]}
 
     def article(self, path):
