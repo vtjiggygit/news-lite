@@ -61,11 +61,15 @@ class Cnbc(Site):
         ld = ld_json(soup, {"NewsArticle", "Article", "ReportageNewsArticle"})
         if str(ld.get("isAccessibleForFree")).lower() == "false":
             raise NotAvailable("This is a CNBC Pro story for subscribers, so it opens on cnbc.com.")
-        groups = soup.select(".ArticleBody-articleBody .group")
+        groups = [g for g in soup.select(".ArticleBody-articleBody .group")
+                  if not g.find_parent(class_="group")]  # groups can nest; take the outer ones
         if not groups:
             raise NotAnArticle(path)
         body = "".join(clean_html(g, ORIGIN, self.local_link, drop=BODY_DROP, junk_text=JUNK) for g in groups)
-        points = soup.select(".RenderKeyPoints-list li")
+        # Key points, except ones the story repeats word for word (CNBC often opens with the first one).
+        story_text = " ".join(plain_text(body).split())
+        points = [li for li in soup.select(".RenderKeyPoints-list li")
+                  if " ".join(li.get_text(" ", strip=True).split()) not in story_text]
         if points:
             body = ("<h3>Key points</h3><ul>" + "".join(f"<li>{clean_html(li.decode_contents(), ORIGIN, self.local_link)}</li>"
                                                         for li in points) + "</ul>" + body)

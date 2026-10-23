@@ -154,7 +154,7 @@ class Npr(FeedFront):
             "published": npr_time(when),
             "image": self.pictures.get(path.strip("/"), ""),
             "caption": "",
-            "body": clean_html(body, "https://www.npr.org", self.local_link),
+            "body": clean_html(body, "https://www.npr.org", self.local_link, drop=["img[src*=tracking]"]),
             "source": self.original(path),
             "kicker": crumbs[-1].get_text(strip=True) if len(crumbs) > 1 else "",
             "related": [],
@@ -209,8 +209,12 @@ class NbcNews(FeedFront):
     # Stories: /<section>[/<subsection>]/<slug>-rcna<id>; live blogs and videos have other shapes
     article_path = re.compile(r"/(?!video/|select/)[a-z0-9-]+(?:/(?!live-blog)[a-z0-9-]+)*/[a-z0-9-]+-rcna\d+")
     body_selector = "div.article-body__content"
-    body_drop = ["[class*=recommended]", "[class*=related]", "[class*=newsletter]", "[class*=ad-container]"]
-    junk_text = re.compile(r"(?i)^(?:sign up for|download the nbc news app|follow nbc news)")
+    # "For Subscribers" link carousels ("bacon" packages) sit between paragraphs.
+    body_drop = ["[class*=recommended]", "[class*=related]", "[class*=newsletter]", "[class*=ad-container]",
+                 "[data-testid=subscriber-recirc]", "[class*=subscriberRecirc]", "[class*=baconPackage]",
+                 "[data-testid=baconPackage]"]
+    junk_text = re.compile(r"(?i)^(?:sign up for|download the nbc news app|follow nbc news|"
+                           r"and if you.re a fan, please share)")
 
 
 class TheRegister(FeedFront):

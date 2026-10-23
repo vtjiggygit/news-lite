@@ -16,7 +16,8 @@ KINDS = {"news": "News", "reviews": "Review", "opinions": "Opinion", "explainers
          "comparisons": "Comparison", "articles": "Feature", "picks": "Best picks", "deals": "Deals"}
 # Deal/offer boxes, product cards, newsletter and membership prompts, video players
 BODY_DROP = ["[class*=offers]", "[class*=product-card]", "[class*=newsletter]", "[class*=video]", "[class*=jwplayer]",
-             "[class*=commerce]", "[class*=pricing]", "[class*=buy-button]", "[class*=membership]", "[data-module=offers]"]
+             "[class*=commerce]", "[class*=pricing]", "[class*=buy-button]", "[class*=membership]", "[data-module=offers]",
+             "[data-parent-group=author-bio]"]  # the author box: bio and "More from <author>" links
 JUNK = re.compile(r"(?i)^(?:get our best stories|sign up for|like what you're reading|"
                   r"this newsletter may contain advertising|by clicking sign me up)|"
                   r"delivered right to your inbox\? sign up")  # the newsletter pitch ending authors' bios

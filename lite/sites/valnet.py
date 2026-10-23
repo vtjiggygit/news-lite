@@ -76,6 +76,8 @@ class Valnet(Site):
         # In-text links to the site's own pages sit in "display-card-hyperlink" spans; keep their words (only
         # the story cards are dropped).
         for span in content.select("[class*=display-card-hyperlink]"):
+            for icon in span.find_all("img"):  # the linked page's 22px logo
+                icon.decompose()
             span.unwrap()
         authors = ld.get("author") or []
         authors = [authors] if isinstance(authors, dict) else authors

@@ -38,6 +38,9 @@ class HackerNews(Site):
 
     def __init__(self):
         super().__init__()
+        # HN's API takes one request per story or comment (31 for the front page, up to 9 for an article),
+        # so it gets a larger share than outlets that answer with one page.
+        self.fetcher.per_minute = 300
         self.web = Web()
 
     def read_path(self, url):

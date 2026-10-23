@@ -43,3 +43,6 @@ class Kiplinger(FuturePlc):
     origin = "https://www.kiplinger.com"
     group = "Finance"
     article_path = ARTICLE_PATH
+    # Magazine subscription pitches written as ordinary paragraphs
+    junk = re.compile(r"(?i)^(?:become a smarter, better informed investor|note: this item first appeared in kiplinger|"
+                      r"subscribe to kiplinger|sign up for kiplinger|looking for more timely)|subscribe from just \$")

@@ -7,6 +7,7 @@ blocks are left out.
 
 import html
 import re
+import time
 import urllib.parse
 
 from lite.core import NotAnArticle, Site, clean_html, next_data, parse_time, plain_text, story
@@ -24,7 +25,7 @@ NOT_ARTICLE = {"oc", "apply", "author", "tag", "category", "topic", "search", "n
 MARKUP_TAGS = {"a", "b", "strong", "em", "i", "u", "sub", "sup", "code", "s"}
 SECTION_TAGS = {"p", "h2", "h3", "h4", "blockquote"}
 # Disclaimers and plugs TPG adds around card mentions.
-JUNK = re.compile(r"(?i)^(?:the information for .{0,120} has been collected independently|editorial disclaimer|"
+JUNK = re.compile(r"(?i)^(?:for rates and fees (?:on|of) |the information for .{0,120} has been collected independently|editorial disclaimer|"
                   r"opinions expressed here|this post contains references to products|editor'?s note: this is a "
                   r"recurring post|related:|daily newsletter|sign up for|for rates and fees of|"
                   r"enrollment (?:is )?required)")
@@ -84,13 +85,9 @@ class PointsGuy(Site):
 
     # -- front page
     def front(self):
-        # TPG now and then sends its homepage without the page data; one more try usually gets it.
-        for attempt in range(2):
-            sections_data = ((next_data(self.fetcher.get(ORIGIN + "/")[1]).get("props") or {})
-                             .get("pageProps") or {}).get("sections")
-            if sections_data:
-                break
-        else:
+        page = self.page_data("/")
+        sections_data = page.get("sections")
+        if not sections_data:
             raise RuntimeError("TPG sent its homepage without its page data")
         sections, seen = [], set()
         for name, (group, key) in FRONT_SECTIONS:
@@ -104,10 +101,21 @@ class PointsGuy(Site):
                 sections.append((name, stories))
         return {"sections": sections}
 
+    def page_data(self, path, tries=3):
+        """The page's Next.js pageProps. TPG now and then sends pages without them (sometimes twice in a row),
+        so it's asked up to `tries` times, a moment apart."""
+        for attempt in range(tries):
+            props = (next_data(self.fetcher.get(ORIGIN + path)[1]).get("props") or {}).get("pageProps") or {}
+            if props.get("sections") or props.get("propsType"):
+                return props
+            if attempt < tries - 1:
+                time.sleep(0.7)
+        return {}
+
     # -- article page
     def article(self, path):
-        final_url, page = self.fetcher.get(ORIGIN + path)
-        props = (next_data(page).get("props") or {}).get("pageProps") or {}
+        final_url = ORIGIN + path
+        props = self.page_data(path)
         if not props:
             raise RuntimeError(f"TPG sent {path} without its page data")  # shown as "try again", not cached
         if props.get("propsType") != "Article":

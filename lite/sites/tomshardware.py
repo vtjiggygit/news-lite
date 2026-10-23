@@ -22,7 +22,9 @@ OFF_FRONT = re.compile(r"(?:^|[/-])(?:deals?|sale|best|cheapest|coupons?|discoun
 BODY_DROP = ["[class*=hawk-widget]", "[class*=hawk-deal]", "[class*=newsletter]", "[class*=jwplayer]",
              "[class*=product-]", "[class*=deal-]", "[class*=inline-cta]", "[class*=fancy-box]", "[class*=membership]",
              ".van_vid_carousel", "[class*=vanilla-video]", ".see-more__filter",
-             ".subcontainer", "[class*=tooltip]"]  # the "Follow us / add us as a preferred source" bar
+             ".subcontainer", "[class*=tooltip]",  # the "Follow us / add us as a preferred source" bar
+             "#section-read-more", "#section-read-more + ul",  # Kiplinger's closing "Read More" list
+             "[id^=blueconic]", "[class*=blueconic]"]  # newsletter / free-issue promo boxes
 JUNK = re.compile(r"(?i)^(?:get tom's hardware's best news|follow tom's hardware on google news|"
                   r"sign up to get the best content|join (?:our|the) .*newsletter|be sure to click the follow button)")
 SECTIONS = {"pc-components": "PC components", "tech-industry": "Tech industry", "software": "Software",

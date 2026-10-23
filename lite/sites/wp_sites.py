@@ -257,7 +257,8 @@ class Quanta(WordPress):
         if len(plain_text(a["body"])) < 200:
             soup = BeautifulSoup(self.fetcher.get(a["source"])[1], "lxml")
             a["body"] = "".join(clean_html(block, self.origin, self.local_link, junk_text=self.junk_text)
-                                for block in soup.select(".post__content"))
+                                for block in soup.select(".post__content")
+                                if not block.find_parent(class_="post__content"))  # blocks nest; outer ones only
             a["byline"] = a["byline"] or page_author(soup)
         if len(plain_text(a["body"])) < 200:
             raise NotAnArticle(path)

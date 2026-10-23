@@ -8,7 +8,7 @@ from lite.core import parse_time, plain_text
 
 NS = {"content": "http://purl.org/rss/1.0/modules/content/", "dc": "http://purl.org/dc/elements/1.1/",
       "media": "http://search.yahoo.com/mrss/", "atom": "http://www.w3.org/2005/Atom"}
-IMG = re.compile(r"<img[^>]+src=[\"'](https://[^\"']+)")
+IMG = re.compile(r"<img[^>]+src=[\"'](https://(?![^\"']*(?:tracking|pixel|/1x1))[^\"']+)")  # not tracking pixels
 
 
 def _when(text):
