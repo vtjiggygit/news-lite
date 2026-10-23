@@ -510,6 +510,38 @@ h1.hub{font-size:22px;margin:22px 0 14px}
   background:var(--card);font-size:13px;font-weight:600}
 .srcs a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
 .feed .grp{margin:26px 0 0}
+.today{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:-6px 0 14px;color:var(--muted);font-size:14px}
+.today b{color:var(--fg);font-weight:600}
+.today .up{color:#188038}.today .dn{color:#c5221f}
+@media (prefers-color-scheme:dark){.today .up{color:#81c995}.today .dn{color:#f28b82}}
+.today a{color:inherit}
+.today .saved{margin-left:auto;font-weight:600;color:var(--accent)}
+.trend h2.grp{margin:14px 0 8px}
+.tchips{display:flex;flex-wrap:wrap;gap:6px}
+.tchips a{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:14px;font-weight:600;
+  border:1px solid var(--line);background:var(--bg)}
+.tchips a small{color:var(--muted);font-weight:500;font-size:12px}
+.tchips a.hot{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.tchips a.hot::before{content:"↗";color:var(--accent);font-weight:700}
+.tnote{color:var(--muted);font-size:12px;margin:8px 0 18px}
+.web{margin-top:22px}
+.web a{display:block;padding:11px 0;border-bottom:1px solid var(--line)}
+.web a b{display:block;font-size:16px;line-height:1.35}
+.web a small{color:var(--muted);font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
+.tools button{display:flex;align-items:center;gap:5px;height:34px;padding:0 12px;border:1px solid var(--line);
+  border-radius:999px;background:var(--bg);color:var(--fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.tools button[aria-pressed=true]{background:var(--accent);border-color:transparent;color:#fff}
+.tools .rate{display:none}
+.tools.playing .rate{display:flex}
+article .body{font-size:calc(1em + var(--step,0) * 1.5px)}
+.cover{margin-top:26px}
+.saved-row{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-bottom:1px solid var(--line)}
+.saved-row a{flex:1;min-width:0}
+.saved-row .t{display:block;font-size:16px;font-weight:600;line-height:1.38}
+.saved-row small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
+.saved-row img{flex:none;width:84px;height:63px;object-fit:cover;border-radius:6px;background:var(--card)}
+.saved-row button{flex:none;border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer;padding:0 4px}
 .stand{padding:0 0 16px;border-bottom:1px solid var(--line)}
 .stand-h{display:flex;align-items:center;gap:9px;padding:14px 0 9px;font-size:17px;font-weight:700}
 .stand-h i{flex:none;width:24px;height:24px;border-radius:6px;background:var(--c);color:#fff;font:700 13px/24px
@@ -841,12 +873,58 @@ def stand_card(site, st, first=False):
             f'<small>{esc(ago(st["published"]))}</small></a>')
 
 
-def render_feed(sites, stands, failed, fetched):
-    """The home page with the feed switch on: a chip for every outlet, then the newsstand."""
+def today_line(extras):
+    """ "Thursday, Oct 22 · ☀️ 48° Seattle, 56/41 · S&P 500 −1.21% · …" and a link to saved stories."""
+    esc = html.escape
+    parts = [f'<b>{datetime.now().strftime("%A, %b %d").replace(" 0", " ")}</b>']
+    weather = (extras or {}).get("weather")
+    if weather:
+        hi_lo = f", {round(weather['high'])}/{round(weather['low'])}" if weather.get("high") is not None else ""
+        rain = f" · {weather['rain']}% rain" if (weather.get("rain") or 0) >= 30 else ""
+        parts.append(f'<span title="{esc(weather["words"])}">{weather["icon"]} {weather["temp"]}° Seattle{hi_lo}{rain}</span>')
+    for m in (extras or {}).get("markets") or []:
+        cls = "up" if m["pct"] >= 0 else "dn"
+        parts.append(f'<a href="https://finance.vtjiggy.duckdns.org/">{esc(m["name"])} '
+                     f'<span class="{cls}">{"+" if m["pct"] >= 0 else "−"}{abs(m["pct"]):.2f}%</span></a>')
+    parts.append('<a class="saved" href="/saved" id="saved-link">★ Saved</a>')
+    return f'<div class="today">{"".join(parts)}</div>'
+
+
+def trend_href(query):
+    return "/search?" + urllib.parse.urlencode({"q": query})
+
+
+def trending_block(extras):
+    """Trending searches (Google Trends) and the topics most outlets are covering, each a search on News Lite."""
+    esc = html.escape
+    searches, topics = (extras or {}).get("searches") or [], (extras or {}).get("topics") or []
+    if not searches and not topics:
+        return ""
+    parts = ['<section class="trend">']
+    if searches:
+        parts.append('<h2 class="grp">Trending searches</h2><div class="tchips">')
+        for t in searches:
+            count = f'<small>{t["count"]}</small>' if t["count"] else ""
+            parts.append(f'<a class="{"hot" if t["traffic"] >= 10000 else ""}" href="{esc(trend_href(t["query"]))}">'
+                         f'{esc(t["term"])}{count}</a>')
+        parts.append("</div>")
+    if topics:
+        parts.append('<h2 class="grp">Most covered right now</h2><div class="tchips">')
+        parts.extend(f'<a href="{esc(trend_href(phrase))}">{esc(phrase)}<small>{n} outlets</small></a>' for phrase, n in topics)
+        parts.append("</div>")
+    parts.append('<p class="tnote">Trending searches come from Google Trends (Washington, then the US); numbers are '
+                 'News Lite stories. Tap one to search every outlet.</p></section>')
+    return "".join(parts)
+
+
+def render_feed(sites, stands, failed, fetched, extras=None):
+    """The home page with the feed switch on: the Today line, trending, a chip for every outlet, then the
+    newsstand."""
     esc = html.escape
     chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
-    parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{feed_switch(True)}</div>',
-             f'<nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
+    parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{feed_switch(True)}</div>', today_line(extras),
+             trending_block(extras),
+             f'<h2 class="grp">{len(sites)} outlets</h2><nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
     group = None
     for n, (site, stories) in enumerate(stands):
         if n == STAND_FIRST:
@@ -863,7 +941,7 @@ def render_feed(sites, stands, failed, fetched):
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
     if not stands:
         parts.append('<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS)
+    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS + SAVED_COUNT_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
     return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
@@ -891,11 +969,14 @@ def render_front(site, front, fetched):
     return page_html(site, f"{site.brand} Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
 
-def render_article(site, a, up_next=None, list_page=None):
+def render_article(site, a, up_next=None, list_page=None, coverage=()):
     """`up_next` is (section name, story) for the story after this one in the list it was opened from:
-    the outlet's front page or, when `list_page` is "/", the news feed."""
+    the outlet's front page or, when `list_page` is "/", the news feed. `coverage` is [(site, story)]: the same
+    story at other outlets."""
     esc = html.escape
-    meta = " · ".join(x for x in (a.get("byline"), format_time(a.get("published"))) if x)
+    words = len(re.sub(r"<[^>]+>", " ", a["body"]).split())
+    minutes = f"{max(1, round(words / 230))} min read" if words >= 150 else ""
+    meta = " · ".join(x for x in (a.get("byline"), format_time(a.get("published")), minutes) if x)
     parts = ["<article>"]
     if a.get("kicker"):
         parts.append(f'<div class="kicker">{esc(a["kicker"])}</div>')
@@ -904,6 +985,14 @@ def render_article(site, a, up_next=None, list_page=None):
         parts.append(f'<p class="dek">{esc(a["dek"])}</p>')
     if meta:
         parts.append(f'<div class="meta">{esc(meta)}</div>')
+    parts.append(f'<div class="tools" data-title="{esc(a["title"])}" data-outlet="{esc(site.name)}" '
+                 f'data-image="{esc(safe_url(a.get("image") or ""))}" data-source="{esc(a["source"])}">'
+                 '<button type="button" data-act="listen" hidden>▶ Listen</button>'
+                 '<button type="button" class="rate" data-act="rate">1×</button>'
+                 '<button type="button" data-act="smaller" aria-label="Smaller text">A−</button>'
+                 '<button type="button" data-act="bigger" aria-label="Bigger text">A+</button>'
+                 '<button type="button" data-act="share">↗ Share</button>'
+                 '<button type="button" data-act="save" aria-pressed="false">☆ Save</button></div>')
     body, lead_caption = without_repeated_lead(a["body"], a.get("image"))
     if a.get("image"):
         caption_text = a.get("caption") or lead_caption
@@ -921,11 +1010,67 @@ def render_article(site, a, up_next=None, list_page=None):
     parts.append(f'<a class="orig" href="{esc(a["source"])}" target="_blank" rel="noopener noreferrer">'
                  f'Open original on {esc(site.name)} ↗</a>')
     parts.append("</article>")
+    if coverage:
+        parts.append('<h2 class="sec cover">Also covering this story</h2>')
+        parts.extend(feed_item(other, st, suffix="") for other, st in coverage)
     for heading, stories in a.get("related") or []:
         parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
         parts.extend(story_row(st) for st in stories)
-    parts.append(LAST_READ_JS.format(home=list_page or site.home))
+    parts.append(LAST_READ_JS.format(home=list_page or site.home) + ARTICLE_TOOLS_JS)
     return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
+
+
+# Article tools, all on the device: Listen (the browser's own speech, a paragraph at a time), text size
+# (remembered), Share (the original article's address) and Save (a list kept in localStorage, shown at /saved).
+ARTICLE_TOOLS_JS = r"""<script>(function(){var bar=document.querySelector('.tools');if(!bar)return;
+function load(){try{return JSON.parse(localStorage.getItem('lite-saved')||'[]')}catch(e){return[]}}
+function store(v){try{localStorage.setItem('lite-saved',JSON.stringify(v))}catch(e){}}
+var here=location.pathname,b=function(a){return bar.querySelector('[data-act='+a+']')};
+var step=+(localStorage.getItem('lite-step')||0);function size(){document.documentElement.style.setProperty('--step',step)}size();
+b('smaller').onclick=function(){step=Math.max(-2,step-1);localStorage.setItem('lite-step',step);size()};
+b('bigger').onclick=function(){step=Math.min(6,step+1);localStorage.setItem('lite-step',step);size()};
+function savedState(){var on=load().some(function(s){return s.link===here});b('save').setAttribute('aria-pressed',on);
+b('save').textContent=on?'★ Saved':'☆ Save'}savedState();
+b('save').onclick=function(){var list=load(),i=list.findIndex(function(s){return s.link===here});
+if(i>=0)list.splice(i,1);else list.unshift({link:here,title:bar.dataset.title,outlet:bar.dataset.outlet,
+image:bar.dataset.image,saved:Date.now()});store(list.slice(0,300));savedState()};
+b('share').onclick=function(){var url=bar.dataset.source||location.href;
+if(navigator.share)navigator.share({title:bar.dataset.title,url:url}).catch(function(){});
+else if(navigator.clipboard)navigator.clipboard.writeText(url).then(function(){b('share').textContent='Link copied'})};
+if(!('speechSynthesis' in window))return;var speak=window.speechSynthesis,listen=b('listen'),rate=b('rate');
+listen.hidden=false;var rates=[1,1.25,1.5,0.85],ri=+(localStorage.getItem('lite-rate')||0)%rates.length,queue=[],idx=0,state='idle';
+rate.textContent=rates[ri]+'×';
+function chunks(){var out=[document.querySelector('article h1').textContent];
+document.querySelectorAll('article .body p, article .body h2, article .body h3, article .body li').forEach(function(el){
+var t=el.textContent.replace(/\s+/g,' ').trim();if(t.length>1)out.push(t)});return out}
+function next(){if(idx>=queue.length){stop();return}var u=new SpeechSynthesisUtterance(queue[idx++]);u.rate=rates[ri];
+u.onend=function(){if(state==='playing')next()};speak.speak(u)}
+function stop(){state='idle';speak.cancel();listen.textContent='▶ Listen';listen.setAttribute('aria-pressed','false');bar.classList.remove('playing')}
+listen.onclick=function(){if(state==='idle'){queue=chunks();idx=0;state='playing';next();listen.textContent='❚❚ Pause';
+listen.setAttribute('aria-pressed','true');bar.classList.add('playing')}
+else if(state==='playing'){state='paused';speak.pause();listen.textContent='▶ Resume'}
+else{state='playing';speak.resume();listen.textContent='❚❚ Pause'}};
+rate.onclick=function(){ri=(ri+1)%rates.length;localStorage.setItem('lite-rate',ri);rate.textContent=rates[ri]+'×';
+if(state!=='idle'){speak.cancel();idx=Math.max(0,idx-1);state='playing';listen.textContent='❚❚ Pause';next()}};
+addEventListener('pagehide',stop)})()</script>"""
+
+# The home page's "★ Saved" link shows how many stories are saved on this device.
+SAVED_COUNT_JS = """<script>try{var n=JSON.parse(localStorage.getItem('lite-saved')||'[]').length;
+var l=document.getElementById('saved-link');if(l&&n)l.textContent='★ Saved ('+n+')'}catch(e){}</script>"""
+
+
+def render_saved():
+    """Saved stories: kept on the device, so the page draws them itself."""
+    script = """<script>(function(){function load(){try{return JSON.parse(localStorage.getItem('lite-saved')||'[]')}catch(e){return[]}}
+var box=document.getElementById('saved');function esc(s){var d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
+function draw(){var list=load();if(!list.length){box.innerHTML='<p class="err">Nothing saved yet. Tap ☆ Save on any story to keep it here.</p>';return}
+box.innerHTML=list.map(function(s,i){return '<div class="saved-row"><a href="'+esc(s.link)+'"><span class="t">'+esc(s.title)+'</span><small>'+
+esc(s.outlet)+' · saved '+new Date(s.saved).toLocaleDateString([], {month:'short',day:'numeric'})+'</small></a>'+
+(s.image?'<img src="'+esc(s.image)+'" alt="" loading="lazy">':'')+'<button type="button" data-i="'+i+'" aria-label="Remove">✕</button></div>'}).join('');
+box.querySelectorAll('button').forEach(function(b){b.onclick=function(){var l=load();l.splice(+b.dataset.i,1);
+localStorage.setItem('lite-saved',JSON.stringify(l));draw()}})}draw()})()</script>"""
+    return page_html(None, "Saved · News Lite", '<h1 class="hub">Saved stories</h1><div id="saved"></div>' + script,
+                     back=True)
 
 
 # --------------------------------------------------------------------------- search across every outlet
@@ -966,7 +1111,9 @@ def rank_results(found):
     return [(site, st) for _, _, site, st in ordered][:SEARCH_LIMIT]
 
 
-def render_global_search(sites, query, results=None):
+def render_global_search(sites, query, results=None, extras=None):
+    """`extras` adds trending searches under an empty search, and Google's news links for a trending term
+    ("Around the web", opened in the reader through /go/)."""
     esc = html.escape
     autofocus = "" if query else " autofocus"
     parts = [f'<form class="search" action="/search" method="get" role="search">'
@@ -975,7 +1122,8 @@ def render_global_search(sites, query, results=None):
              f'<button type="submit">Search</button></form>']
     if results is None:
         parts.append(f'<p class="fnote">Searches the latest stories from all {len(sites)} outlets, plus the full '
-                     f'archives of {", ".join(s.name for s in sites if s.search)}.</p>')
+                     f'archives of {sum(1 for s in sites if s.search)} of them.</p>')
+        parts.append(trending_block(extras))
     else:
         items = results["items"]
         parts.append(f'<p class="fnote">{len(items)} {"story" if len(items) == 1 else "stories"} for “{esc(query)}”'
@@ -984,6 +1132,13 @@ def render_global_search(sites, query, results=None):
         if not items:
             parts.append('<p class="err">Nothing found. Try fewer or different words.</p>')
         parts.extend(feed_item(site, st, suffix="", full_time=True) for site, st in items)
+        key = " ".join(search_words(query))
+        trend = next((t for t in (extras or {}).get("searches") or [] if " ".join(search_words(t["query"])) == key), None)
+        if trend and trend["news"]:
+            parts.append('<h2 class="sec web">Around the web</h2><div class="web">')
+            parts.extend(f'<a href="/go/{esc(n["url"])}"><b>{esc(n["title"])}</b><small>{esc(n["source"])}</small></a>'
+                         for n in trend["news"])
+            parts.append('</div><p class="fnote">From Google Trends; opens in News Lite’s reader when it can.</p>')
     return page_html(None, f"{query} · Search" if query else "Search", "".join(parts), back=True, show_search=False)
 
 
@@ -1134,6 +1289,9 @@ def make_handler(sites):
         if site.hidden:
             site.outlet_link = staticmethod(outlet_link)
     pool = ThreadPoolExecutor(max_workers=len(sites) + 4, thread_name_prefix="feed")
+    from lite import extras as extras_mod  # here, not at the top: it imports this module
+    extras_fetcher = Fetcher()
+    extras_lock = threading.Lock()
     refreshing = threading.Lock()
     last_feed_visit = [0.0]
 
@@ -1162,7 +1320,45 @@ def make_handler(sites):
         data = build_newsstand(ok), [site for site, front in fronts if not front], time.time()
         # A partial feed is stored as already due for a refresh, so the next visit fills in the gaps.
         hub_cache.put("feed", data, time.time() - FRONT_TTL if pending else None)
+        hub_cache.put("fronts", ok)
+        threading.Thread(target=refresh_extras, args=(ok,), daemon=True).start()
         return data
+
+    def refresh_extras(fronts):
+        """Trending, topics, weather and markets, from the fronts just loaded. Each part keeps its last good
+        value when its source fails."""
+        if not extras_lock.acquire(blocking=False):
+            return
+        try:
+            old = (hub_cache.peek("extras") or (0, {}))[1]
+            new = dict(old)
+
+            def attempt(name, make):
+                try:
+                    new[name] = make()
+                except Exception as exc:
+                    log("extras: %s failed: %r", name, exc)
+            attempt("trends", lambda: {geo: extras_mod.google_trends(extras_fetcher, geo)
+                                       for geo, _ in extras_mod.TREND_GEOS})
+            attempt("searches", lambda: extras_mod.trending_searches(new.get("trends") or {}, fronts))
+            attempt("topics", lambda: extras_mod.covered_topics(fronts, [s.name for s in sites]))
+            attempt("weather", lambda: extras_mod.seattle_weather(extras_fetcher))
+            attempt("markets", lambda: extras_mod.markets(extras_fetcher))
+            hub_cache.put("extras", new)
+        finally:
+            extras_lock.release()
+
+    def current_extras():
+        hit = hub_cache.peek("extras")
+        return hit[1] if hit else {}
+
+    def coverage_for(site, title):
+        hit = hub_cache.peek("fronts")
+        try:
+            return extras_mod.same_story(title, hit[1], site.slug) if hit else []
+        except Exception as exc:
+            log("coverage failed: %r", exc)
+            return []
 
     def refresh_in_background():
         if not refreshing.acquire(blocking=False):
@@ -1299,10 +1495,12 @@ def make_handler(sites):
                 # Not stored for long: the page changes when the feed switch is flipped.
                 if not self.feed_on():
                     return self.send_html(render_landing(sites))
-                return self.respond(None, lambda: render_feed(sites, *current_feed()), 0,
+                return self.respond(None, lambda: render_feed(sites, *current_feed(), extras=current_extras()), 0,
                                     "Couldn't load the news feed. Pull to refresh.")
             if path == "/search":
                 return self.global_search(urllib.parse.parse_qs(url.query))
+            if path == "/saved":
+                return self.send_html(render_saved())
             if path.startswith("/go/") or path == "/go":
                 # /go/<article URL> (or /go?url=...): open any article in the reader that handles its site.
                 target = self.path[len("/go/"):] if path.startswith("/go/") else \
@@ -1341,14 +1539,16 @@ def make_handler(sites):
                 live = bool(LIVE_PATH.search(source_path))
                 from_feed = url.query == FEED_SUFFIX[1:]
                 return self.respond(
-                    site, lambda: render_article(site, cache.get("a:" + source_path, LIVE_TTL if live else ARTICLE_TTL,
-                                                                 lambda: site.article(source_path)),
-                                                 (self.feed_next if from_feed else self.up_next)(site, cache, source_path),
-                                                 "/" if from_feed else None),
+                    site, lambda: self.article_page(site, cache, source_path, live, from_feed),
                     30 if live else 600, "Couldn't load this article.", original)
             if rest == "/search" and site.search:
                 return self.search_page(site, cache, urllib.parse.parse_qs(url.query))
             self.send_html(render_error(site, "Page not found."), 404)
+
+        def article_page(self, site, cache, source_path, live, from_feed):
+            a = cache.get("a:" + source_path, LIVE_TTL if live else ARTICLE_TTL, lambda: site.article(source_path))
+            return render_article(site, a, (self.feed_next if from_feed else self.up_next)(site, cache, source_path),
+                                  "/" if from_feed else None, coverage_for(site, a["title"]))
 
         def front_data(self, site, cache):
             return front_data(site)
@@ -1399,9 +1599,9 @@ def make_handler(sites):
         def global_search(self, params):
             query = " ".join(params.get("q", [""])[0].replace("/", " ").split())[:80]
             if not search_words(query):
-                return self.send_html(render_global_search(sites, query))
+                return self.send_html(render_global_search(sites, query, extras=current_extras()))
             self.respond(None, lambda: render_global_search(sites, query, hub_cache.get(
-                "search:" + " ".join(search_words(query)), FRONT_TTL, lambda: search_all(query))),
+                "search:" + " ".join(search_words(query)), FRONT_TTL, lambda: search_all(query)), current_extras()),
                 300, "Search isn't working right now. Try again in a moment.")
 
         def search_page(self, site, cache, params):

@@ -120,7 +120,7 @@ class Npr(FeedFront):
         if parts.netloc not in ("text.npr.org", "www.npr.org", "npr.org"):
             return None
         segments = [s for s in parts.path.split("/") if s]
-        if parts.netloc == "text.npr.org" and len(segments) == 1 and self.STORY_ID.fullmatch(segments[0]):
+        if len(segments) == 1 and self.STORY_ID.fullmatch(segments[0]):  # text.npr.org/<id>, www.npr.org/<id>
             return "/" + segments[0]
         if len(segments) >= 4 and re.fullmatch(r"\d{4}", segments[0]) and self.STORY_ID.fullmatch(segments[3]):
             return "/" + segments[3]
