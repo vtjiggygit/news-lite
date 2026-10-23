@@ -880,23 +880,17 @@ def trend_href(query):
 
 
 def trending_block(extras):
-    """Trending searches (Google Trends) and the topics most outlets are covering, each a search on News Lite."""
+    """Trending searches (Google Trends), each a search on News Lite."""
     esc = html.escape
-    searches, topics = (extras or {}).get("searches") or [], (extras or {}).get("topics") or []
-    if not searches and not topics:
+    searches = (extras or {}).get("searches") or []
+    if not searches:
         return ""
-    parts = ['<section class="trend">']
-    if searches:
-        parts.append('<h2 class="grp">Trending searches</h2><div class="tchips">')
-        for t in searches:
-            count = f'<small>{t["count"]}</small>' if t["count"] else ""
-            parts.append(f'<a class="{"hot" if t["traffic"] >= 10000 else ""}" href="{esc(trend_href(t["query"]))}">'
-                         f'{esc(t["term"])}{count}</a>')
-        parts.append("</div>")
-    if topics:
-        parts.append('<h2 class="grp">Most covered right now</h2><div class="tchips">')
-        parts.extend(f'<a href="{esc(trend_href(phrase))}">{esc(phrase)}<small>{n} outlets</small></a>' for phrase, n in topics)
-        parts.append("</div>")
+    parts = ['<section class="trend"><h2 class="grp">Trending searches</h2><div class="tchips">']
+    for t in searches:
+        count = f'<small>{t["count"]}</small>' if t["count"] else ""
+        parts.append(f'<a class="{"hot" if t["traffic"] >= 10000 else ""}" href="{esc(trend_href(t["query"]))}">'
+                     f'{esc(t["term"])}{count}</a>')
+    parts.append("</div>")
     parts.append('<p class="tnote">Trending searches come from Google Trends (Washington, then the US); numbers are '
                  'News Lite stories. Tap one to search every outlet.</p></section>')
     return "".join(parts)
@@ -1249,7 +1243,7 @@ def make_handler(sites):
         return data
 
     def refresh_extras(fronts):
-        """Trending, topics, weather and markets, from the fronts just loaded. Each part keeps its last good
+        """Trending searches, weather and markets, with story counts from the fronts just loaded. Each part keeps its last good
         value when its source fails."""
         if not extras_lock.acquire(blocking=False):
             return
@@ -1265,7 +1259,6 @@ def make_handler(sites):
             attempt("trends", lambda: {geo: extras_mod.google_trends(extras_fetcher, geo)
                                        for geo, _ in extras_mod.TREND_GEOS})
             attempt("searches", lambda: extras_mod.trending_searches(new.get("trends") or {}, fronts))
-            attempt("topics", lambda: extras_mod.covered_topics(fronts, [s.name for s in sites]))
             attempt("weather", lambda: extras_mod.seattle_weather(extras_fetcher))
             attempt("markets", lambda: extras_mod.markets(extras_fetcher))
             hub_cache.put("extras", new)

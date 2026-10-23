@@ -74,9 +74,8 @@ build.
 **Home page extras** (feed switch on; lite/extras.py, refreshed in the background with each newsstand build):
 a Today line (date, Seattle weather from Open-Meteo, the S&P 500 / Dow / Nasdaq from Yahoo, linking to Classic
 Finance); **Trending searches** from Google Trends' daily RSS (Washington, then
-the US), each with how many News Lite stories match; and **Most covered right now**, names in the headlines of
-3+ outlets. Each chip is a search of every outlet; a trending term's search also lists Google's news links for
-it ("Around the web", opened through /go/).
+the US), each with how many News Lite stories match. Each chip is a search of every outlet, which also lists
+Google's news links for the term ("Around the web", opened through /go/).
 
 **Article extras**: reading time, and **Also covering this story**: the same story at other outlets, matched
 by shared headline words against the outlets' current front pages.

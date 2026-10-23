@@ -3,16 +3,13 @@ sources, and all fetched in the background, never while a page waits):
 
 - trending searches from Google Trends' daily RSS (Washington State first, then the US), each with how many
   News Lite stories match it and Google's own news links for it;
-- the topics most outlets are covering: names and phrases in many outlets' current headlines;
 - "Also covering this story": the same story at other outlets, by shared headline words;
 - Seattle's weather (Open-Meteo) and the US markets (Yahoo Finance's chart API).
 """
 
-import collections
 import json
 import re
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta, timezone
 
 from lite.core import Fetcher, match_score, plain_text, search_words
 
@@ -20,14 +17,11 @@ TRENDS_URL = "https://trends.google.com/trending/rss?geo={geo}"
 TREND_GEOS = [("US-WA", "Washington"), ("US", "US")]
 HT = {"ht": "https://trends.google.com/trending/rss"}
 TRENDS_SHOWN = 10
-TOPICS_SHOWN = 10
-TOPIC_MIN_OUTLETS = 3
-TOPIC_HOURS = 36
 DESKTOP = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                          "Chrome/124.0 Safari/537.36"}
 
-# Capitalised words that start headlines or label them rather than name a topic.
-NOT_TOPICS = set("""a an the and or but if of in on at to for from by with without about after before over under
+# Words too common to say two headlines are about the same story.
+COMMON = set("""a an the and or but if of in on at to for from by with without about after before over under
 into as is are was were be been being it its this that these those he she they we you i my our your their his her
 how why what when where who which whose here there now new news live watch video videos photo photos opinion
 analysis review reviews exclusive breaking update updates report reports says said week weeks today tonight
@@ -37,9 +31,6 @@ monday tuesday wednesday thursday friday saturday sunday january february march 
 september october november december jan feb mar apr jun jul aug sep sept oct nov dec mr mrs ms dr st
 deal deals sale how-to guide guides podcast quiz look inside meet see get gets got make makes made take takes
 """.split())
-# Single nationality words ("American", "Chinese") describe stories rather than name a topic.
-DEMONYM = re.compile(r"[a-z]+(?:ican|ian|ese|ish|ean)s?")
-WORD = re.compile(r"[A-Za-z][A-Za-z0-9.&'’-]*")
 
 
 # --------------------------------------------------------------------------- Google Trends
@@ -115,99 +106,13 @@ def trending_searches(trends_by_geo, fronts):
     return (with_stories + without)[:TRENDS_SHOWN]
 
 
-# --------------------------------------------------------------------------- what most outlets are covering
-
-def _title_cased(title):
-    words = [w for w in WORD.findall(title) if w.lower() not in NOT_TOPICS]
-    return len(words) >= 4 and sum(1 for w in words if w[0].isupper()) >= 0.7 * len(words)
-
-
-def _clean(word):
-    return re.sub(r"(?:['’]s|['’])$", "", word.strip(".-’'"))
-
-
-def _tokens(title):
-    """[(word, starts a clause)]: the first word and words after ":", "—" or "|" are capitalised anyway."""
-    out, start = [], True
-    for m in re.finditer(r"[A-Za-z][A-Za-z0-9.&'’-]*|[:—|?!]", title):
-        tok = m.group(0)
-        if tok in ":—|?!":
-            start = True
-            continue
-        out.append((_clean(tok), start))
-        start = False
-    return out
-
-
-def _name_words(titles):
-    """Lowercased words that are names: capitalised in most of their mid-headline uses (so "world" or "home",
-    usually lowercase, don't count, but "Meta" or "Seahawks" do)."""
-    capital, lower = collections.Counter(), collections.Counter()
-    for title in titles:
-        for word, start in _tokens(title):
-            if start or len(word) < 2:
-                continue
-            (capital if word[0].isupper() else lower)[word.lower()] += 1
-    return {w for w, n in capital.items() if w not in NOT_TOPICS and n >= 0.7 * (n + lower[w])}
-
-
-def _candidates(title, names):
-    """Runs of name words in a sentence-case headline, and their 1-3 word sub-phrases."""
-    runs, run = [], []
-    for word, _ in _tokens(title):
-        if word[:1].isupper() and word.lower() in names:
-            run.append(word)
-        else:
-            if run:
-                runs.append(run)
-            run = []
-    if run:
-        runs.append(run)
-    phrases = set()
-    for run in runs:
-        for n in (1, 2, 3):
-            for i in range(len(run) - n + 1):
-                phrases.add(" ".join(run[i:i + n]))
-    return phrases
-
-
-def covered_topics(fronts, outlet_names=()):
-    """[(phrase, number of outlets)]: names and phrases in the headlines of at least TOPIC_MIN_OUTLETS
-    outlets (stories from the last TOPIC_HOURS hours, or undated ones on a front page now)."""
-    since = datetime.now(timezone.utc) - timedelta(hours=TOPIC_HOURS)
-    pool = [(site, st) for site, st in story_pool(fronts) if not st.get("published") or st["published"] >= since]
-    unwanted = {" ".join(re.findall(r"[a-z0-9]+", n.lower())) for n in outlet_names}
-    sentence_case = [st["title"] for _, st in pool if not _title_cased(st["title"])]
-    names = _name_words(sentence_case)
-    candidates = set()
-    for title in sentence_case:
-        candidates |= _candidates(title, names)
-    lowered = [(site.slug, " " + " ".join(re.findall(r"[a-z0-9]+", _clean_title(st["title"]))) + " ") for site, st in pool]
-    counts = {}
-    for phrase in candidates:
-        key = " ".join(re.findall(r"[a-z0-9]+", phrase.lower()))
-        if key in unwanted or len(key) < 3 or DEMONYM.fullmatch(key):
-            continue
-        outlets = {slug for slug, text in lowered if f" {key} " in text}
-        if len(outlets) >= TOPIC_MIN_OUTLETS:
-            counts[phrase] = len(outlets)
-    # Prefer the fuller name ("Vivek Ramaswamy" over "Ramaswamy") when it covers nearly as many outlets.
-    kept = []
-    for phrase, n in sorted(counts.items(), key=lambda kv: (-len(kv[0].split()), -kv[1])):
-        low = phrase.lower()
-        if any(re.search(r"" + re.escape(low) + r"", k.lower()) and m >= 0.6 * n for k, m in kept):
-            continue
-        kept.append((phrase, n))
-    return sorted(kept, key=lambda kv: -kv[1])[:TOPICS_SHOWN]
-
-
 def _clean_title(title):
     return re.sub(r"['’]s\b", "", title.lower())
 
 
 # --------------------------------------------------------------------------- the same story elsewhere
 
-STORY_STOP = NOT_TOPICS | {"amid", "against", "despite", "via", "per", "up", "down", "out", "off", "back", "his",
+STORY_STOP = COMMON | {"amid", "against", "despite", "via", "per", "up", "down", "out", "off", "back", "his",
                            "her", "over", "near", "says", "say", "told", "set", "could", "would", "has", "have", "had"}
 
 
