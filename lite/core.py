@@ -1687,7 +1687,8 @@ def make_handler(sites):
                              f"private, max-age={max_age}" if max_age else "no-cache")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; "
-                             "script-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+                             "script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
+                             "frame-ancestors 'none'")  # connect-src: the ☰ menu loads from /menu
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Robots-Tag", "noindex, nofollow")  # personal mirror; keep it out of search engines
