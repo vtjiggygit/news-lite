@@ -496,7 +496,8 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .outlet .o-name{font-size:17px;font-weight:700;line-height:1.25}
 .outlet .o-tag{color:var(--muted);font-size:13px;line-height:1.35}
 @media (prefers-color-scheme:dark){.outlet{border-left-color:color-mix(in srgb,var(--c) 60%,#fff)}}
-.hubhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hubhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:12px}
+.switches{display:flex;gap:16px;margin-left:auto}
 .switch{display:flex;align-items:center;gap:8px;flex:none;padding:8px 0;color:var(--muted);font-size:14px;font-weight:600}
 .switch i{position:relative;width:42px;height:26px;border-radius:13px;background:var(--line);transition:background .15s}
 .switch i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
@@ -678,9 +679,10 @@ HOME_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
              '<path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>')
 HUB_ACCENT = "#2f3b52"
 
-def page_html(site, title, content, back=False, right="", show_search=True, back_to=None):
+def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, layout=""):
     """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages);
-    `back_to` is where Back leads when there's no history to return to (default: the outlet's front page)."""
+    `back_to` is where Back leads when there's no history to return to (default: the outlet's front page);
+    `layout` is a class for <body> ("msn" also puts a search box in the bar on wide screens)."""
     esc = html.escape
     accent = site.accent if site else HUB_ACCENT
     home = site.home if site else "/"
@@ -689,6 +691,11 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
     # On the hub's own pages, search across every outlet sits right next to the name.
     hub_search = ('<a class="icon hubsearch" href="/search" aria-label="Search all outlets">' + SEARCH_ICON + "</a>"
                   if not site and show_search else "")
+    if layout == "msn" and hub_search:
+        hub_search = ('<form class="msearch" action="/search" method="get" role="search">' + SEARCH_ICON +
+                      '<input type="search" name="q" placeholder="Search all outlets" aria-label="Search all outlets"'
+                      ' enterkeyhint="search" autocomplete="off"></form>'
+                      + hub_search.replace('class="icon hubsearch"', 'class="icon hubsearch msearch-icon"'))
     tools = right
     if site and site.search and show_search:
         tools += f'<a class="icon" href="{home}search" aria-label="Search {esc(site.name)}">{SEARCH_ICON}</a>'
@@ -704,7 +711,7 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 <title>{esc(title)}</title>
 <style>:root{{--accent:{accent};--accent-dark:color-mix(in srgb,{accent} 55%,#fff)}}{CSS}</style>
 <script>addEventListener('error',function(e){{if(e.target.tagName==='IMG')e.target.style.display='none'}},true)</script>
-</head><body>
+</head><body{f' class="{layout}"' if layout else ""}>
 <div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
 <main>{content}</main>
 </body></html>"""
@@ -729,12 +736,22 @@ def feed_switch(on):
             f'aria-checked="{"true" if on else "false"}" aria-label="{label}">Feed<i></i></a>')
 
 
+def msn_switch(on):
+    label = "Turn the MSN layout off" if on else "Turn the MSN layout on"
+    return (f'<a class="switch{" on" if on else ""}" href="/msn?on={0 if on else 1}" role="switch" '
+            f'aria-checked="{"true" if on else "false"}" aria-label="{label}">MSN<i></i></a>')
+
+
+def switches(feed_on):
+    return f'<span class="switches">{msn_switch(False)}{feed_switch(feed_on)}</span>'
+
+
 def render_landing(sites):
     esc = html.escape
     groups = {}
     for s in sites:
         groups.setdefault(s.group, []).append(s)
-    parts = [f'<div class="hubhead"><h1 class="hub">Choose a news source</h1>{feed_switch(False)}</div>']
+    parts = [f'<div class="hubhead"><h1 class="hub">Choose a news source</h1>{switches(False)}</div>']
     for group, members in groups.items():
         parts.append(f'<h2 class="grp">{esc(group)}</h2><nav class="outlets">')
         parts.extend(f'<a class="outlet" href="{s.home}" style="--c:{s.accent}">'
@@ -901,7 +918,7 @@ def render_feed(sites, stands, failed, fetched, extras=None):
     newsstand."""
     esc = html.escape
     chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
-    parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{feed_switch(True)}</div>', today_line(extras),
+    parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{switches(True)}</div>', today_line(extras),
              trending_block(extras),
              f'<h2 class="grp">{len(sites)} outlets</h2><nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
     group = None
@@ -1102,6 +1119,7 @@ def render_pin(next_path, message=""):
 SETTINGS_FILE = os.path.join(ROOT, "settings.local.json")
 AUTH_COOKIE = "lite_auth"
 FEED_COOKIE = "lite_feed"       # "1" when the landing page shows the news feed
+MSN_COOKIE = "lite_msn"         # "1" when the home page uses the MSN-style layout (wins over the feed switch)
 AUTH_COOKIE_DAYS = 400          # the longest browsers will keep a cookie
 PIN_FAILS_PER_CLIENT = 5        # wrong PINs allowed from one address...
 PIN_FAILS_WINDOW = 15 * 60      # ...per this many seconds
@@ -1208,6 +1226,7 @@ def make_handler(sites):
             site.outlet_link = staticmethod(outlet_link)
     pool = ThreadPoolExecutor(max_workers=len(sites) + 4, thread_name_prefix="feed")
     from lite import extras as extras_mod  # here, not at the top: it imports this module
+    from lite import msn as msn_mod
     extras_fetcher = Fetcher()
     extras_lock = threading.Lock()
     refreshing = threading.Lock()
@@ -1409,7 +1428,10 @@ def make_handler(sites):
             if not self.is_unlocked():
                 return self.send_html(render_pin(safe_next(self.path)), 401)
             if path == "/":
-                # Not stored for long: the page changes when the feed switch is flipped.
+                # Not stored for long: the page changes when the feed or MSN switch is flipped.
+                if self.cookie_on(MSN_COOKIE):
+                    return self.respond(None, lambda: msn_mod.render(sites, *current_feed(), extras=current_extras()),
+                                        0, "Couldn't load the news. Pull to refresh.")
                 if not self.feed_on():
                     return self.send_html(render_landing(sites))
                 return self.respond(None, lambda: render_feed(sites, *current_feed(), extras=current_extras()), 0,
@@ -1423,12 +1445,13 @@ def make_handler(sites):
                 link = resolve_link(target)
                 return self.redirect(link) if link else self.send_html(
                     render_error(None, "That isn't a web address News Lite can open."), 400)
-            if path == "/feed":
+            if path in ("/feed", "/msn"):
                 on = urllib.parse.parse_qs(url.query).get("on", ["1"])[0] == "1"
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                name = FEED_COOKIE if path == "/feed" else MSN_COOKIE
                 return self.send_body(b"", "text/plain", 303, extra_headers={
                     "Location": "/",
-                    "Set-Cookie": f"{FEED_COOKIE}={int(on)}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
+                    "Set-Cookie": f"{name}={int(on)}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
                                   f"Path=/; SameSite=Lax{secure}"})
             if path == "/unlock":
                 return self.redirect("/")
@@ -1487,12 +1510,15 @@ def make_handler(sites):
             return None
 
         def feed_on(self):
+            return self.cookie_on(FEED_COOKIE)
+
+        def cookie_on(self, name):
             cookies = http.cookies.SimpleCookie()
             try:
                 cookies.load(self.headers.get("Cookie", ""))
             except http.cookies.CookieError:
                 return False
-            morsel = cookies.get(FEED_COOKIE)
+            morsel = cookies.get(name)
             return morsel is not None and morsel.value == "1"
 
         def feed_next(self, site, cache, source_path):

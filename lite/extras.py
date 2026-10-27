@@ -142,8 +142,8 @@ def same_story(title, fronts, own_slug, limit=5):
 # --------------------------------------------------------------------------- weather and markets
 
 WEATHER_URL = ("https://api.open-meteo.com/v1/forecast?latitude=47.61&longitude=-122.33"
-               "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-               "&temperature_unit=fahrenheit&timezone=America%2FLos_Angeles&forecast_days=1")
+               "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,"
+               "precipitation_probability_max&temperature_unit=fahrenheit&timezone=America%2FLos_Angeles&forecast_days=5")
 # WMO weather codes -> (icon, words)
 WEATHER = [((0,), "☀️", "Clear"), ((1, 2), "⛅", "Partly cloudy"), ((3,), "☁️", "Cloudy"), ((45, 48), "🌫️", "Fog"),
            ((51, 53, 55, 56, 57), "🌦️", "Drizzle"), ((61, 63, 65, 66, 67, 80, 81, 82), "🌧️", "Rain"),
@@ -151,15 +151,25 @@ WEATHER = [((0,), "☀️", "Clear"), ((1, 2), "⛅", "Partly cloudy"), ((3,), "
 INDICES = [("^GSPC", "S&P 500"), ("^DJI", "Dow"), ("^IXIC", "Nasdaq")]
 
 
+def weather_words(code):
+    return next(((i, w) for codes, i, w in WEATHER if code in codes), ("🌡️", ""))
+
+
 def seattle_weather(fetcher):
+    """Now (temperature, icon, words, code), today's high/low/rain chance, and "days": the next five days."""
     data = fetcher.json(WEATHER_URL)
     code = (data.get("current") or {}).get("weather_code")
-    icon, words = next(((i, w) for codes, i, w in WEATHER if code in codes), ("🌡️", ""))
+    icon, words = weather_words(code)
     daily = data.get("daily") or {}
     first = lambda key: (daily.get(key) or [None])[0]
+    days = []
+    for i, day in enumerate(daily.get("time") or []):
+        pick = lambda key: ((daily.get(key) or [])[i:i + 1] or [None])[0]
+        days.append({"date": day, "icon": weather_words(pick("weather_code"))[0], "high": pick("temperature_2m_max"),
+                     "low": pick("temperature_2m_min"), "rain": pick("precipitation_probability_max")})
     return {"temp": round((data.get("current") or {}).get("temperature_2m")), "icon": icon, "words": words,
-            "high": first("temperature_2m_max"), "low": first("temperature_2m_min"),
-            "rain": first("precipitation_probability_max")}
+            "code": code, "high": first("temperature_2m_max"), "low": first("temperature_2m_min"),
+            "rain": first("precipitation_probability_max"), "days": days}
 
 
 def markets(fetcher):
