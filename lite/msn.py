@@ -14,6 +14,8 @@ between visits to the same build, and Back returns to the same place.
 
 import html
 import random
+import re
+import urllib.parse
 from datetime import datetime
 
 from lite.core import FEED_MORE_JS, FEED_SUFFIX, HOME_JS, ago, msn_switch, page_html, trend_href
@@ -34,8 +36,68 @@ FORECAST_URL = "https://forecast.weather.gov/MapClick.php?lat=47.61&lon=-122.33"
 esc = html.escape
 
 
+# Topic icons and company logos aren't pictures of the story (Slashdot, Trefis).
+NOT_PICTURES = re.compile(r"fsdn\.com/sd/topics/|/logos/")
+WP_SIZE = re.compile(r"-(\d{2,4})x(\d{2,4})(\.(?:jpe?g|png|webp))$", re.I)
+
+
 def picture(st):
-    return st.get("lead_image") or st.get("image") or ""
+    url = st.get("lead_image") or st.get("image") or ""
+    return "" if NOT_PICTURES.search(url) else url
+
+
+def bigger(url, width):
+    """A larger copy of a thumbnail, on image servers that make one on request (each rule was checked against
+    the server). Anything else is returned as it is. The page falls back to the original if the larger one
+    doesn't load."""
+    parts = urllib.parse.urlsplit(url)
+    host, path, query = parts.netloc, parts.path, parts.query
+    height = round(width * 9 / 16)
+
+    def with_path(new_path):
+        return urllib.parse.urlunsplit(parts._replace(path=new_path))
+
+    def with_query(new_query):
+        return urllib.parse.urlunsplit(parts._replace(query=new_query))
+
+    if host == "c.ndtvimg.com" and re.search(r"width=\d+,height=\d+", query):          # Akamai image manager
+        return with_query(re.sub(r"width=\d+,height=\d+", f"width={width},height={height}", query))
+    m = re.search(r"resize=(\d+)(%2C|,)(\d+)", query)
+    if host in ("www.aljazeera.com", "www.cnet.com") and m and int(m.group(1)) < width:  # WordPress VIP resize
+        h = round(width * int(m.group(3)) / int(m.group(1)))
+        return with_query(query.replace(m.group(0), f"resize={width}{m.group(2)}{h}"))
+    m = re.search(r"-(\d+)-80\.(jpe?g|png|webp)$", path)
+    if host == "cdn.mos.cms.futurecdn.net" and m and int(m.group(1)) < width:            # Future plc
+        return with_path(path[:m.start()] + f"-{width}-80.{m.group(2)}")
+    if host == "fdn.gsmarena.com" and "/-184x111/" in path:
+        return with_path(path.replace("/-184x111/", "/-952x498w6/"))
+    m = re.search(r"size_(\d+)x(\d+)", path)
+    if host == "i.pcmag.com" and m and int(m.group(1)) < width:
+        return with_path(path.replace(m.group(0), f"size_{width}x{round(width * int(m.group(2)) / int(m.group(1)))}"))
+    if host == "g.foolcdn.com":
+        return with_query(re.sub(r"(^|&)w=\d+", rf"\g<1>w={width}", query))
+    if host == "s.yimg.com" and "/https%3A" in path:                                    # Yahoo's resizer: the original
+        return urllib.parse.unquote(path[path.index("/https%3A") + 1:])
+    m = WP_SIZE.search(path)
+    if host == "cdn.arstechnica.net" and m and int(m.group(1)) < width:
+        w, h = int(m.group(1)), int(m.group(2))
+        size = "-1152x648" if abs(h / w - 0.5625) < 0.01 else ""                      # 16:9 copy, else the original
+        return with_path(path[:m.start()] + size + m.group(3))
+    if host in ("cdn.geekwire.com", "247wallst.com") and m and int(m.group(1)) < 600:  # the original upload
+        return with_path(path[:m.start()] + m.group(3))
+    return url
+
+
+def img_tag(st, width, eager=False):
+    """The story's picture as large as `width`, falling back to the original address if the larger copy fails,
+    and shown whole (not cropped and blown up) if it's small, like a logo."""
+    small = picture(st)
+    big = bigger(small, width)
+    load = 'fetchpriority="high"' if eager else 'loading="lazy"'
+    fallback = (f' data-small="{esc(small)}" onerror="if(this.dataset.small){{this.style.display=\'\';'
+                f'this.src=this.dataset.small;this.removeAttribute(\'data-small\')}}"' if big != small else "")
+    return (f'<img src="{esc(big)}" alt="" {load} draggable="false"{fallback} '
+            f'onload="if(this.naturalWidth&&this.naturalWidth<360)this.classList.add(\'tiny\')">')
 
 
 # --------------------------------------------------------------------------- choosing the stories
@@ -113,13 +175,12 @@ def live(st):
 def hero_html(items):
     slides, dots = [], []
     for i, (site, st) in enumerate(items):
-        load = 'fetchpriority="high"' if i == 0 else 'loading="lazy"'
         slides.append(f'<a class="slide" href="{href(st)}" style="--c:{site.accent}" draggable="false">'
                       f'<b class="fallback">{esc(site.name)}</b>'
-                      f'<img src="{esc(picture(st))}" alt="" {load} draggable="false"><span class="shade"></span>'
+                      f'{img_tag(st, 1200, eager=i == 0)}<span class="shade"></span>'
                       f'<span class="cap">{source_line(site, st)}<span class="t">{live(st)}{esc(st["title"])}</span></span></a>')
         dots.append(f'<button type="button" aria-label="Story {i + 1}"{" class=on" if i == 0 else ""}></button>')
-    return (f'<section class="hero" aria-label="Top stories"><div class="htrack">{"".join(slides)}</div>'
+    return (f'<section class="mhero" aria-label="Top stories"><div class="htrack">{"".join(slides)}</div>'
             '<button type="button" class="harr prev" aria-label="Previous story">‹</button>'
             '<button type="button" class="harr next" aria-label="Next story">›</button>'
             f'<div class="hdots">{"".join(dots)}</div></section>')
@@ -129,7 +190,7 @@ def card_html(site, st):
     kicker = f'<small>{esc(st["kicker"])}</small>' if st.get("kicker") else ""
     return (f'<a class="mc mcard" href="{href(st)}" style="--c:{site.accent}"><span class="mimg">'
             f'<b class="fallback">{esc(site.name)}</b>'
-            f'<img src="{esc(picture(st))}" alt="" loading="lazy"></span>'
+            f'{img_tag(st, 800)}</span>'
             f'<span class="mx">{source_line(site, st)}<span class="t">{live(st)}{esc(st["title"])}</span>{kicker}</span></a>')
 
 
@@ -257,7 +318,7 @@ body.msn main{max-width:1340px;padding:0 16px 48px}
 .mtop b{color:var(--fg);font-weight:600}
 .mgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media (min-width:640px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:400px;grid-auto-flow:dense}
- .hero{grid-column:span 2}}
+ .mhero{grid-column:span 2}}
 @media (min-width:980px){.mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:1260px){.mgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .mc{display:flex;flex-direction:column;min-width:0;background:var(--cardbg);border-radius:14px;overflow:hidden;
@@ -272,14 +333,15 @@ a.mc:hover .t,.mli:hover .t{text-decoration:underline;text-decoration-thickness:
 .mimg{position:relative;flex:none;aspect-ratio:16/9;overflow:hidden;
  background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 45%,#000))}
 .mimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--card)}
+.mimg img.tiny,.slide img.tiny{object-fit:contain;padding:6% 10%;background:transparent}
 .mcard .mx{display:flex;flex-direction:column;gap:7px;flex:1;min-height:0;padding:12px 16px 14px}
 .mcard .t{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:19px;
  font-weight:600;line-height:1.32}
 .mcard small{margin-top:auto;color:var(--muted);font-size:12.5px}
 a.mcard:visited .t,.mli:visited .t{color:var(--muted)}
 /* the carousel */
-.hero{position:relative;min-width:0;border-radius:14px;overflow:hidden;background:#1d1d1f;aspect-ratio:4/3;box-shadow:var(--shadow)}
-@media (min-width:640px){.hero{aspect-ratio:auto}}
+.mhero{position:relative;min-width:0;border-radius:14px;overflow:hidden;background:#1d1d1f;aspect-ratio:4/3;box-shadow:var(--shadow)}
+@media (min-width:640px){.mhero{aspect-ratio:auto}}
 .htrack{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;
  overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .htrack::-webkit-scrollbar{display:none}
@@ -357,7 +419,7 @@ MSN_JS = """<script>(function(){
 function pageOf(tr){return Math.round(tr.scrollLeft/Math.max(1,tr.clientWidth))}
 function goTo(tr,i){var n=tr.children.length;i=(i%n+n)%n;tr.scrollTo({left:i*tr.clientWidth,behavior:'smooth'})}
 function markDots(tr,dots){var i=pageOf(tr);dots.forEach(function(d,j){d.classList.toggle('on',j===i)})}
-document.querySelectorAll('.hero').forEach(function(h){
+document.querySelectorAll('.mhero').forEach(function(h){
  var tr=h.querySelector('.htrack'),dots=[].slice.call(h.querySelectorAll('.hdots button')),t;
  tr.addEventListener('scroll',function(){clearTimeout(t);t=setTimeout(function(){markDots(tr,dots)},60)},{passive:true});
  h.querySelector('.prev').addEventListener('click',function(){goTo(tr,pageOf(tr)-1)});
@@ -373,6 +435,11 @@ document.querySelectorAll('.hero').forEach(function(h){
   tr.classList.remove('dragging');goTo(tr,Math.max(0,Math.min(tr.children.length-1,i)))});
  tr.addEventListener('click',function(e){if(moved){e.preventDefault();e.stopPropagation();moved=false}},true);
  tr.addEventListener('dragstart',function(e){e.preventDefault()});
+ var from=null;tr.addEventListener('touchstart',function(){from=pageOf(tr)},{passive:true});
+ tr.addEventListener('scroll',function(){if(from===null)return;var w=tr.clientWidth,lo=(from-1)*w,hi=(from+1)*w;
+  if(tr.scrollLeft>hi+1||tr.scrollLeft<lo-1){tr.style.overflowX='hidden';tr.scrollLeft=Math.max(lo,Math.min(hi,tr.scrollLeft));
+   requestAnimationFrame(function(){tr.style.overflowX=''})}},{passive:true});
+ tr.addEventListener('scrollend',function(){from=null});
 });
 document.addEventListener('click',function(e){var b=e.target.closest('.mlist .mdots button, .mlist .mmore');if(!b)return;
  var c=b.closest('.mlist'),tr=c.querySelector('.mpages');
