@@ -487,6 +487,50 @@ a{color:inherit;text-decoration:none}
 .icon{display:flex;flex:none;padding:8px;margin:0 -6px;color:var(--fg)}
 .bar .icon:last-child{margin-right:-8px}
 .bar .hubsearch{margin-left:-6px}
+.menubtn{border:0;background:none;cursor:pointer;margin:0 -6px 0 -8px}
+.drawer-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}
+.drawer{position:fixed;top:0;bottom:0;left:0;z-index:41;display:flex;flex-direction:column;width:min(340px,86vw);
+  background:var(--bg);color:var(--fg);box-shadow:4px 0 24px rgba(0,0,0,.25);transform:translateX(-102%);visibility:hidden;
+  transition:transform .22s ease,visibility 0s linear .22s}
+body.menu-open .drawer{transform:none;visibility:visible;transition:transform .22s ease}
+body.menu-open .drawer-bg{opacity:1;pointer-events:auto}
+body.menu-open{overflow:hidden}
+.dhead{display:flex;align-items:center;gap:10px;flex:none;height:52px;padding:0 6px 0 16px;border-bottom:1px solid var(--line)}
+.dclose{border:0;background:none;color:var(--fg);font-size:21px;cursor:pointer;width:44px;height:44px}
+.dbody{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 32px;font-size:15px;line-height:1.35}
+.dload,.dnote{margin:0;padding:14px 16px;color:var(--muted);font-size:13px}
+.dnote{padding-top:4px}
+.dsearch{display:flex;align-items:center;gap:8px;height:42px;margin:12px 16px 8px;padding:0 14px;border-radius:21px;
+  background:var(--card);color:var(--muted)}
+.dsearch svg{flex:none;width:18px;height:18px}
+.dsearch input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--fg);font:inherit;font-size:16px;outline:none}
+.dsec{padding:4px 0 8px;border-bottom:1px solid var(--line)}
+.dsec:last-child{border-bottom:0}
+.dsec h3{margin:12px 16px 6px;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.dlink{display:flex;align-items:center;gap:12px;padding:10px 16px;font-size:16px;font-weight:600}
+.dlink .e{width:24px;text-align:center;font-size:18px}
+.dlink small{margin-left:auto;color:var(--muted);font-weight:400;font-size:13px}
+.dlink:hover,.dout a:hover,.dnew:hover{background:var(--card)}
+.dwx,.dmk{display:flex;flex-wrap:wrap;gap:4px 14px;padding:3px 16px;color:var(--muted);font-size:14px}
+.dwx b,.dmk b{color:var(--fg);font-weight:600}
+.dmk .up{color:#188038}.dmk .dn{color:#c5221f}
+@media (prefers-color-scheme:dark){.dmk .up{color:#81c995}.dmk .dn{color:#f28b82}}
+.dtrend{display:flex;flex-wrap:wrap;gap:6px;padding:2px 16px 6px}
+.dtrend a{padding:4px 11px;border:1px solid var(--line);border-radius:999px;font-size:13.5px;font-weight:600}
+.dgrp summary{display:flex;align-items:center;gap:8px;padding:8px 16px 4px;cursor:pointer;list-style:none;font-size:14px;
+  font-weight:700}
+.dgrp summary::-webkit-details-marker{display:none}
+.dgrp summary small{color:var(--muted);font-weight:400}
+.dgrp summary::after{content:"▾";margin-left:auto;color:var(--muted)}
+.dgrp:not([open]) summary::after{content:"▸"}
+.dout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;padding:0 8px 6px}
+.dout a{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 8px;border-radius:8px;font-size:14.5px}
+.dout a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dout a i,.dnew i{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.dout a.here{background:var(--card);font-weight:700}
+.dnew{display:block;padding:8px 16px;font-weight:600}
+.dnew small{display:flex;align-items:center;gap:6px;margin-bottom:2px;color:var(--muted);font-size:12.5px;font-weight:400}
+.dswitches{display:flex;gap:20px;padding:2px 16px}
 h1.hub{font-size:22px;margin:22px 0 14px}
 .grp{margin:22px 0 10px;color:var(--muted);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
 .hubhead+.grp{margin-top:6px}
@@ -677,16 +721,47 @@ SEARCH_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stro
 HOME_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
              'stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/>'
              '<path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>')
+MENU_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
+             'stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>')
 HUB_ACCENT = "#2f3b52"
+# The ☰ menu (pages without a Back button): an empty drawer filled from /menu when it's first opened (lite/menu.py).
+# Opening it adds a history entry, so the phone's Back button closes it; a link chosen in it first takes that entry
+# back off, so Back from the page it opens returns here.
+DRAWER = ('<div class="drawer-bg"></div><nav class="drawer" id="drawer" aria-label="Menu"><div class="dhead">'
+          '<a class="brand" href="/">News <b>Lite</b></a><span class="spacer"></span>'
+          '<button type="button" class="dclose" aria-label="Close menu">✕</button></div>'
+          '<div class="dbody"><p class="dload">Loading…</p></div></nav>')
+MENU_JS = """<script>(function(){var btn=document.querySelector('.menubtn'),d=document.getElementById('drawer');if(!btn||!d)return;
+var body=d.querySelector('.dbody'),loading=null,pending=null,cls=document.body.classList;
+function load(){if(loading)return loading;loading=fetch('/menu',{credentials:'same-origin'}).then(function(r){
+ if(!r.ok)throw r.status;return r.text()}).then(function(h){body.innerHTML=h;var p=location.pathname;
+ body.querySelectorAll('a[data-home]').forEach(function(a){if(p.indexOf(a.getAttribute('href'))===0)a.classList.add('here')})
+ }).catch(function(){loading=null;body.innerHTML='<p class="dload">Couldn\u2019t load the menu. <a href="/">Home</a></p>'});return loading}
+function shut(){cls.remove('menu-open');btn.setAttribute('aria-expanded','false')}
+function open(){if(cls.contains('menu-open'))return;load();cls.add('menu-open');btn.setAttribute('aria-expanded','true');
+ history.pushState({drawer:1},'');setTimeout(function(){d.querySelector('.dclose').focus({preventScroll:true})},60)}
+function close(){if(!cls.contains('menu-open'))return;if(history.state&&history.state.drawer)history.back();else shut()}
+btn.addEventListener('pointerdown',load);btn.addEventListener('click',open);
+d.querySelector('.dclose').addEventListener('click',close);document.querySelector('.drawer-bg').addEventListener('click',close);
+addEventListener('keydown',function(e){if(e.key==='Escape')close()});
+addEventListener('popstate',function(){shut();if(pending){var h=pending;pending=null;location.href=h}});
+function leave(url,e){if(history.state&&history.state.drawer){e.preventDefault();pending=url;history.back()}}
+d.addEventListener('click',function(e){var a=e.target.closest('a[href]');if(a)leave(a.href,e)});
+d.addEventListener('submit',function(e){var f=e.target;leave(f.action+'?'+new URLSearchParams(new FormData(f)),e)});
+addEventListener('pageshow',function(e){if(e.persisted)shut()});})()</script>"""
 
-def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, layout=""):
+def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, layout="", menu=True):
     """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages);
     `back_to` is where Back leads when there's no history to return to (default: the outlet's front page);
-    `layout` is a class for <body> ("msn" also puts a search box in the bar on wide screens)."""
+    `layout` is a class for <body> ("msn" also puts a search box in the bar on wide screens); `menu` adds the
+    ☰ menu (on pages without a Back button)."""
     esc = html.escape
     accent = site.accent if site else HUB_ACCENT
     home = site.home if site else "/"
     back_link = f'<a class="back" href="{back_to or home}" onclick="{BACK_JS}">‹ Back</a>' if back else ""
+    with_menu = menu and not back
+    menu_button = ('<button type="button" class="icon menubtn" aria-label="Menu" aria-controls="drawer" '
+                   f'aria-expanded="false">{MENU_ICON}</button>' if with_menu else "")
     brand = f"{esc(site.brand)} <b>Lite</b>" if site else "News <b>Lite</b>"
     # On the hub's own pages, search across every outlet sits right next to the name.
     hub_search = ('<a class="icon hubsearch" href="/search" aria-label="Search all outlets">' + SEARCH_ICON + "</a>"
@@ -712,9 +787,9 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 <style>:root{{--accent:{accent};--accent-dark:color-mix(in srgb,{accent} 55%,#fff)}}{CSS}</style>
 <script>addEventListener('error',function(e){{if(e.target.tagName==='IMG')e.target.style.display='none'}},true)</script>
 </head><body{f' class="{layout}"' if layout else ""}>
-<div class="bar">{back_link}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
+<div class="bar">{back_link}{menu_button}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
 <main>{content}</main>
-</body></html>"""
+{DRAWER + MENU_JS if with_menu else ""}</body></html>"""
 
 
 def anchor(name):
@@ -1110,7 +1185,7 @@ def render_pin(next_path, message=""):
         f'<input type="hidden" name="next" value="{esc(next_path)}">'
         f'<input class="pin" type="password" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="12"'
         f' autocomplete="off" aria-label="PIN" required autofocus>'
-        f'<button type="submit">Unlock</button></form>'))
+        f'<button type="submit">Unlock</button></form>'), menu=False)
 
 
 # --------------------------------------------------------------------------- PIN lock
@@ -1226,6 +1301,7 @@ def make_handler(sites):
             site.outlet_link = staticmethod(outlet_link)
     pool = ThreadPoolExecutor(max_workers=len(sites) + 4, thread_name_prefix="feed")
     from lite import extras as extras_mod  # here, not at the top: it imports this module
+    from lite import menu as menu_mod
     from lite import msn as msn_mod
     extras_fetcher = Fetcher()
     extras_lock = threading.Lock()
@@ -1438,6 +1514,19 @@ def make_handler(sites):
                                     "Couldn't load the news feed. Pull to refresh.")
             if path == "/search":
                 return self.global_search(urllib.parse.parse_qs(url.query))
+            if path == "/menu":
+                try:
+                    stands = current_feed()[0]
+                except Exception:
+                    stands = []
+                return self.send_html(menu_mod.render_menu(sites, stands, current_extras(), self.cookie_on(MSN_COOKIE),
+                                                           self.feed_on()))
+            if path == "/random":
+                try:
+                    st = menu_mod.random_story(current_feed()[0])
+                except Exception:
+                    st = None
+                return self.redirect(st["link"] if st else "/")
             if path.startswith("/go/") or path == "/go":
                 # /go/<article URL> (or /go?url=...): open any article in the reader that handles its site.
                 target = self.path[len("/go/"):] if path.startswith("/go/") else \
