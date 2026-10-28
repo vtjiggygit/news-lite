@@ -14,6 +14,7 @@ from lite.sites.espn import Espn
 from lite.sites.future import Kiplinger, LiveScience, SpaceCom
 from lite.sites.guardian import Guardian
 from lite.sites.gsmarena import GsmArena
+from lite.sites.gulf import GulfTimes, KhaleejTimes
 from lite.sites.finance import MotleyFool, Stocktwits, Trefis, YahooFinance
 from lite.sites.hackernews import HackerNews
 from lite.sites.loyaltylobby import Axios, LoyaltyLobby, TheStreet
@@ -36,7 +37,7 @@ from lite.sites.wp_sites import (BoardingArea, DoctorOfCredit, Electrek, Frequen
 
 SITES = [
     # News
-    TimesOfIndia, Guardian, Bbc, Npr, CbsNews, NbcNews, Ndtv, AlJazeera, Axios, TheHill,
+    TimesOfIndia, Guardian, Bbc, Npr, CbsNews, NbcNews, Ndtv, AlJazeera, KhaleejTimes, GulfTimes, Axios, TheHill,
     # Tech
     Cnet, Xda, AndroidPolice, NineToFiveGoogle, NineToFiveMac, ArsTechnica, Verge, Engadget, TechCrunch,
     HackerNews, Slashdot, TheRegister, HowToGeek, Electrek, GsmArena, TomsHardware, PcMag, PcWorld,
