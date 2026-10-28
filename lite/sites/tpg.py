@@ -75,7 +75,7 @@ class PointsGuy(Site):
         if (parts.netloc in ("thepointsguy.com", "www.thepointsguy.com") and ARTICLE_PATH.fullmatch(parts.path)
                 and len(segments) >= 2 and segments[0] not in NOT_ARTICLE and len(segments[-1]) >= 6
                 and not parts.path.startswith(NOT_ARTICLE_PREFIXES)):
-            return parts.path
+            return parts.path.rstrip("/")  # one address per story (the homepage and the feed differ)
         return None
 
     @staticmethod

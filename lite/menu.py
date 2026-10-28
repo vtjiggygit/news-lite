@@ -2,15 +2,16 @@
 fetched from /menu when it's first opened, so pages don't carry it and it's current (trending, newest stories,
 the layout switches as they are now):
 
-search; Home, Trending, Surprise me (a random story) and Classic Finance; Seattle's weather and the markets;
-trending searches; every news site, grouped by topic; the newest stories; and the home page's layout switches.
+The search box and the links (Home, Trending, Surprise me, Classic Finance) are in the page itself (core.DRAWER);
+this fills in Seattle's weather and the markets, trending searches, every news site grouped by topic, the newest
+stories, and the home page's layout switches.
 """
 
 import html
 import random
 from datetime import datetime, timezone
 
-from lite.core import SEARCH_ICON, ago, feed_switch, msn_switch, trend_href
+from lite.core import ago, feed_switch, msn_switch, trend_href
 
 esc = html.escape
 JUST_IN = 6
@@ -39,15 +40,7 @@ def random_story(stands):
 
 
 def render_menu(sites, stands, extras, msn_on, feed_on):
-    parts = ['<form class="dsearch" action="/search" method="get" role="search">' + SEARCH_ICON +
-             '<input type="search" name="q" placeholder="Search all outlets" aria-label="Search all outlets" '
-             'enterkeyhint="search" autocomplete="off"></form>',
-             '<div class="dsec">'
-             '<a class="dlink" href="/"><span class="e">🏠</span>Home</a>'
-             '<a class="dlink" href="/search"><span class="e">🔥</span>Trending &amp; search</a>'
-             '<a class="dlink" href="/random"><span class="e">🎲</span>Surprise me<small>a random story</small></a>'
-             '<a class="dlink" href="https://finance.vtjiggy.duckdns.org/"><span class="e">📈</span>Classic Finance'
-             '<small>↗</small></a></div>']
+    parts = []
 
     weather, markets = (extras or {}).get("weather"), (extras or {}).get("markets") or []
     if weather or markets:

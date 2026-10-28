@@ -488,6 +488,15 @@ a{color:inherit;text-decoration:none}
 .bar .icon:last-child{margin-right:-8px}
 .bar .hubsearch{margin-left:-6px}
 .menubtn{border:0;background:none;cursor:pointer;margin:0 -6px 0 -8px}
+.foot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;max-width:720px;margin:0 auto;padding:22px 16px 40px;
+  border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+.foot a{color:var(--accent);font-weight:600;padding:6px 0}
+.foot span{width:100%;text-align:center;font-size:12.5px}
+.totop{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:30;width:46px;height:46px;
+  border:1px solid var(--line);border-radius:50%;background:var(--bg);color:var(--fg);font-size:22px;cursor:pointer;
+  box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.totop[hidden]{display:none}
+body.menu-open .totop{display:none}
 .drawer-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}
 .drawer{position:fixed;top:0;bottom:0;left:0;z-index:41;display:flex;flex-direction:column;width:min(340px,86vw);
   background:var(--bg);color:var(--fg);box-shadow:4px 0 24px rgba(0,0,0,.25);transform:translateX(-102%);visibility:hidden;
@@ -516,7 +525,7 @@ body.menu-open{overflow:hidden}
 .dmk .up{color:#188038}.dmk .dn{color:#c5221f}
 @media (prefers-color-scheme:dark){.dmk .up{color:#81c995}.dmk .dn{color:#f28b82}}
 .dtrend{display:flex;flex-wrap:wrap;gap:6px;padding:2px 16px 6px}
-.dtrend a{padding:4px 11px;border:1px solid var(--line);border-radius:999px;font-size:13.5px;font-weight:600}
+.dtrend a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:13.5px;font-weight:600}
 .dgrp summary{display:flex;align-items:center;gap:8px;padding:8px 16px 4px;cursor:pointer;list-style:none;font-size:14px;
   font-weight:700}
 .dgrp summary::-webkit-details-marker{display:none}
@@ -550,8 +559,8 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .switch.on i{background:var(--accent)}
 .switch.on i::after{left:19px}
 @media (prefers-color-scheme:dark){.switch i{background:#444}.switch.on i{background:var(--accent)}}
-.srcs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 6px}
-.srcs a{display:flex;align-items:center;gap:5px;flex:none;padding:4px 10px 4px 8px;border-radius:999px;
+.srcs{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 6px}
+.srcs a{display:flex;align-items:center;gap:6px;flex:none;padding:7px 13px 7px 11px;border-radius:999px;
   background:var(--card);font-size:13px;font-weight:600}
 .srcs a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
 .feed .grp{margin:26px 0 0}
@@ -560,9 +569,10 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .today .up{color:#188038}.today .dn{color:#c5221f}
 @media (prefers-color-scheme:dark){.today .up{color:#81c995}.today .dn{color:#f28b82}}
 .today a{color:inherit}
+.today .newnote{color:var(--accent);font-weight:600}
 .trend h2.grp{margin:14px 0 8px}
 .tchips{display:flex;flex-wrap:wrap;gap:6px}
-.tchips a{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:14px;font-weight:600;
+.tchips a{display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font-size:14px;font-weight:600;
   border:1px solid var(--line);background:var(--bg)}
 .tchips a small{color:var(--muted);font-weight:500;font-size:12px}
 .tchips a.hot{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
@@ -577,15 +587,23 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .stand-h{display:flex;align-items:center;gap:9px;padding:14px 0 9px;font-size:17px;font-weight:700}
 .stand-h i{flex:none;width:24px;height:24px;border-radius:6px;background:var(--c);color:#fff;font:700 13px/24px
   -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-style:normal;text-align:center}
-.stand-h em{margin-left:auto;font-style:normal;font-size:14px;font-weight:600;color:var(--accent);white-space:nowrap}
+.stand-h em{margin:-8px 0 -8px auto;padding:8px 0 8px 14px;font-style:normal;font-size:14.5px;font-weight:600;
+  color:var(--accent);white-space:nowrap}
+.stand-wrap{position:relative}
+.sarr{display:none;position:absolute;top:calc(min(72vw,300px) * 9 / 32 - 22px);z-index:2;width:40px;height:44px;
+  border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font-size:24px;line-height:1;
+  cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.18)}
+.sarr.prev{left:-10px}.sarr.next{right:-10px}
+@media (hover:hover){.stand-wrap.more-r .sarr.next,.stand-wrap.more-l .sarr.prev{display:block}}
 .stand-row{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 2px;scroll-padding:0 16px;
   scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .stand-row::-webkit-scrollbar{display:none}
 .sc{flex:0 0 min(72%,300px);min-width:0;scroll-snap-align:start}
 .sc img,.sc .ph{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:var(--card)}
-.sc .ph{display:flex;align-items:flex-end;padding:12px 12px 12px 14px;border-left:4px solid var(--c);
-  background:color-mix(in srgb,var(--c) 12%,var(--card))}
-.sc .ph span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);
+.sc .ph{display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px 16px}
+.sc .ph i{flex:none;width:30px;height:30px;border-radius:8px;background:var(--c);color:#fff;font:700 15px/30px
+  -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-style:normal;text-align:center}
+.sc .ph span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);
   font-size:14px;line-height:1.4}
 .sc .t{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:8px;
   font-size:16px;font-weight:600;line-height:1.33}
@@ -609,7 +627,8 @@ a.sc:visited .t{color:var(--muted)}
 a.fitem:visited .t{color:var(--muted)}
 .fnote{color:var(--muted);font-size:13px;text-align:center;margin-top:18px}
 @media (max-width:360px){.fitem>img{width:84px;height:84px}.fitem .t{font-size:17px}}
-.search{display:flex;gap:8px;margin:16px 0 6px}
+.search{position:sticky;top:52px;z-index:4;display:flex;gap:8px;margin:4px -16px 6px;padding:12px 16px 10px;
+  background:var(--bg)}
 .search input{flex:1;min-width:0;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);
   border-radius:8px;background:var(--card);color:var(--fg);-webkit-appearance:none;appearance:none}
 .search input:focus{outline:2px solid var(--accent);outline-offset:-1px}
@@ -618,9 +637,11 @@ a.fitem:visited .t{color:var(--muted)}
 .more{display:block;margin:18px 0 0;padding:13px;text-align:center;border-radius:8px;background:var(--card);
   font-weight:600;font-size:15px}
 main{max-width:720px;margin:0 auto;padding:0 16px 48px;overflow-wrap:break-word}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;margin:0 -16px;scrollbar-width:none}
+.chips{position:sticky;top:52px;z-index:4;display:flex;gap:8px;overflow-x:auto;padding:10px 16px;margin:0 -16px;
+  scrollbar-width:none;background:var(--bg);border-bottom:1px solid var(--line)}
 .chips::-webkit-scrollbar{display:none}
-.chips a{flex:none;padding:6px 12px;border-radius:999px;background:var(--card);font-size:14px;font-weight:600}
+.chips a{flex:none;padding:7px 13px;border-radius:999px;background:var(--card);font-size:14px;font-weight:600}
+.chips~h2.sec{scroll-margin-top:118px}
 h2.sec{font-size:20px;margin:28px 0 4px;padding-top:4px;scroll-margin-top:60px}
 .chips+h2.sec,main>h2.sec:first-child{margin-top:12px}
 h2.sec::before{content:"";display:inline-block;width:4px;height:17px;background:var(--accent);
@@ -660,7 +681,7 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
 .update{border-left:2px solid var(--accent);padding:0 0 2px 14px;margin:0 0 24px}
 .update .when{color:var(--accent);font-size:13px;font-weight:700}
 .body .update h3{font-size:18px;margin:.15em 0 .45em}
-.nextbtn{color:var(--accent);font-weight:700;font-size:16px;padding:8px 2px;white-space:nowrap;flex:none}
+.nextbtn{color:var(--accent);font-weight:700;font-size:16px;padding:8px 2px;margin-right:8px;white-space:nowrap;flex:none}
 .upnext{display:flex;gap:12px;align-items:center;margin-top:28px;padding:14px;border-radius:10px;background:var(--card)}
 .upnext .t{flex:1;font-size:16px;font-weight:700;line-height:1.35}
 .upnext small{display:block;margin-bottom:4px;color:var(--accent);font-size:12px;font-weight:700;
@@ -724,15 +745,28 @@ HOME_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
 MENU_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
              'stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>')
 HUB_ACCENT = "#2f3b52"
+# Every page but the PIN page ends with a footer, and a "back to top" button appears after a couple of screens.
+FOOTER = ('<footer class="foot"><a href="#" onclick="scrollTo({top:0,behavior:\'smooth\'});return false">↑ Back to top</a>'
+          '<a href="/">Home</a><a href="/search">Search</a><span>News Lite · ad-free reader</span></footer>'
+          '<button type="button" class="totop" aria-label="Back to top" hidden>↑</button>'
+          "<script>(function(){var b=document.querySelector('.totop');if(!b)return;function f(){b.hidden=scrollY<innerHeight*2}"
+          "addEventListener('scroll',f,{passive:true});f();b.onclick=function(){scrollTo({top:0,behavior:'smooth'})}})()</script>")
 # The ☰ menu (pages without a Back button): an empty drawer filled from /menu when it's first opened (lite/menu.py).
 # Opening it adds a history entry, so the phone's Back button closes it; a link chosen in it first takes that entry
 # back off, so Back from the page it opens returns here.
 DRAWER = ('<div class="drawer-bg"></div><nav class="drawer" id="drawer" aria-label="Menu"><div class="dhead">'
           '<a class="brand" href="/">News <b>Lite</b></a><span class="spacer"></span>'
           '<button type="button" class="dclose" aria-label="Close menu">✕</button></div>'
-          '<div class="dbody"><p class="dload">Loading…</p></div></nav>')
+          '<div class="dbody"><form class="dsearch" action="/search" method="get" role="search">' + SEARCH_ICON +
+          '<input type="search" name="q" placeholder="Search all outlets" aria-label="Search all outlets" '
+          'enterkeyhint="search" autocomplete="off"></form><div class="dsec">'
+          '<a class="dlink" href="/"><span class="e">🏠</span>Home</a>'
+          '<a class="dlink" href="/search"><span class="e">🔥</span>Trending &amp; search</a>'
+          '<a class="dlink" href="/random"><span class="e">🎲</span>Surprise me<small>a random story</small></a>'
+          '<a class="dlink" href="https://finance.vtjiggy.duckdns.org/"><span class="e">📈</span>Classic Finance'
+          '<small>↗</small></a></div><div class="dlive"><p class="dload">Loading news sites…</p></div></div></nav>')
 MENU_JS = """<script>(function(){var btn=document.querySelector('.menubtn'),d=document.getElementById('drawer');if(!btn||!d)return;
-var body=d.querySelector('.dbody'),loading=null,pending=null,cls=document.body.classList;
+var body=d.querySelector('.dlive'),loading=null,pending=null,cls=document.body.classList;
 function load(){if(loading)return loading;loading=fetch('/menu',{credentials:'same-origin'}).then(function(r){
  if(!r.ok)throw r.status;return r.text()}).then(function(h){body.innerHTML=h;var p=location.pathname;
  body.querySelectorAll('a[data-home]').forEach(function(a){if(p.indexOf(a.getAttribute('href'))===0)a.classList.add('here')})
@@ -774,6 +808,8 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
     tools = right
     if site and site.search and show_search:
         tools += f'<a class="icon" href="{home}search" aria-label="Search {esc(site.name)}">{SEARCH_ICON}</a>'
+    elif site and show_search:
+        tools += f'<a class="icon" href="/search" aria-label="Search all outlets">{SEARCH_ICON}</a>'
     if site:
         tools += f'<a class="icon" href="/" aria-label="Home: all news outlets">{HOME_ICON}</a>'
     return f"""<!doctype html>
@@ -789,7 +825,7 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 </head><body{f' class="{layout}"' if layout else ""}>
 <div class="bar">{back_link}{menu_button}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
 <main>{content}</main>
-{DRAWER + MENU_JS if with_menu else ""}</body></html>"""
+{FOOTER if menu else ""}{DRAWER + MENU_JS if with_menu else ""}</body></html>"""
 
 
 def anchor(name):
@@ -852,6 +888,21 @@ FEED_WARM_EVERY = 240
 FEED_WARM_WHILE_USED = 12 * 3600
 FEED_STALE_LIMIT = 15 * 60
 FEED_WAIT = 4
+
+
+def dedupe_front(front):
+    """The front page with each story once: a later copy of a link (ignoring a trailing "/") is dropped."""
+    seen, sections = set(), []
+    for name, stories in front.get("sections") or []:
+        kept = []
+        for st in stories:
+            key = st["link"].rstrip("/")
+            if key not in seen:
+                seen.add(key)
+                kept.append(st)
+        if kept:
+            sections.append((name, kept))
+    return dict(front, sections=sections)
 
 
 def outlet_order(sections):
@@ -923,10 +974,24 @@ var fresh=seen.length?links.filter(function(l){return !known[l]}):[];
 if(fresh.length)sessionStorage.setItem('lite-feed-new',JSON.stringify(fresh));
 else fresh=JSON.parse(sessionStorage.getItem('lite-feed-new')||'[]');
 var isNew={};fresh.forEach(function(l){isNew[l]=1});
-items.forEach(function(a){if(isNew[a.getAttribute('href')])a.classList.add('new')});
+var n=0;items.forEach(function(a){if(isNew[a.getAttribute('href')]){a.classList.add('new');n++}});
+var note=document.querySelector('.today');if(n&&note){var x=document.createElement('span');x.className='newnote';
+x.textContent=n+' NEW since your last visit';note.appendChild(x)}
 localStorage.setItem('lite-feed-seen',JSON.stringify(seen.filter(function(l){return links.indexOf(l)<0})
 .concat(links).slice(-1500)))}catch(e){}})()</script>"""
 
+
+# The rows' arrows (shown with a mouse or trackpad, when there's more to that side) move a row about a screen.
+ROW_ARROWS_JS = """<script>(function(){
+function mark(w){var r=w.querySelector('.stand-row');if(!r)return;w.classList.toggle('more-l',r.scrollLeft>8);
+ w.classList.toggle('more-r',r.scrollLeft+r.clientWidth<r.scrollWidth-8)}
+function all(){document.querySelectorAll('.stand-wrap').forEach(mark)}
+all();addEventListener('load',all);addEventListener('resize',all);
+new MutationObserver(all).observe(document.querySelector('.feed')||document.body,{childList:true});
+document.addEventListener('scroll',function(e){var t=e.target;if(t.classList&&t.classList.contains('stand-row'))mark(t.parentNode)},true);
+document.addEventListener('click',function(e){var b=e.target.closest('.sarr');if(!b)return;var r=b.parentNode.querySelector('.stand-row');
+ r.scrollBy({left:(b.classList.contains('next')?1:-1)*Math.max(200,r.clientWidth*0.85),behavior:'smooth'})});
+})()</script>"""
 
 # Outlets past the first STAND_FIRST wait in a <template> (not drawn, images not fetched) until the reader
 # scrolls near the end, or until returning to the list needs them to find the last-read story.
@@ -938,14 +1003,16 @@ new IntersectionObserver(function(e,o){if(e[0].isIntersecting){o.disconnect();mo
 
 
 def stand_card(site, st, first=False):
-    """One story in an outlet's row: its picture (or, without one, its summary on the outlet's colour), the
-    headline and how long ago it was published."""
+    """One story in an outlet's row: its picture (or, without one, a plain panel with the outlet's badge and the
+    story's summary), the headline and how long ago it was published."""
     esc = html.escape
     image = (st.get("lead_image") if first else "") or st["image"]
     if image:
         picture = f'<img src="{esc(image)}" alt="" {"fetchpriority=high" if first else "loading=lazy"}>'
     else:
-        picture = f'<span class="ph" style="--c:{site.accent}"><span>{esc(st["summary"] or site.name)}</span></span>'
+        summary = f'<span>{esc(st["summary"])}</span>' if st["summary"] else ""
+        picture = (f'<span class="ph" style="--c:{site.accent}"><i aria-hidden="true">{esc(site.brand[0])}</i>'
+                   f'{summary}</span>')
     live = '<span class="live">LIVE</span>' if st["live"] else ""
     return (f'<a class="sc" href="{esc(st["link"] + FEED_SUFFIX)}">{picture}<span class="t">{live}{esc(st["title"])}</span>'
             f'<small>{esc(ago(st["published"]))}</small></a>')
@@ -1005,14 +1072,16 @@ def render_feed(sites, stands, failed, fetched, extras=None):
             parts.append(f'<h2 class="grp">{esc(group)}</h2>')
         parts.append(f'<section class="stand"><a class="stand-h" href="{site.home}" style="--c:{site.accent}">'
                      f'<i aria-hidden="true">{esc(site.brand[0])}</i><span>{esc(site.name)}</span><em>See all ›</em></a>'
-                     f'<div class="stand-row">' + "".join(stand_card(site, st, first=n == 0 and i == 0)
-                                                          for i, st in enumerate(stories)) + '</div></section>')
+                     f'<div class="stand-wrap"><div class="stand-row">'
+                     + "".join(stand_card(site, st, first=n == 0 and i == 0) for i, st in enumerate(stories))
+                     + '</div><button type="button" class="sarr prev" aria-label="Earlier stories">‹</button>'
+                       '<button type="button" class="sarr next" aria-label="More stories">›</button></div></section>')
     parts.append("</template></div>" if len(stands) > STAND_FIRST else "</div>")
     if failed:
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
     if not stands:
         parts.append('<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS)
+    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS + ROW_ARROWS_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
     return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
@@ -1029,7 +1098,8 @@ def render_front(site, front, fetched):
         for i, st in enumerate(stories):
             if s_index == 0 and i == 0:
                 live = '<span class="live">LIVE</span>' if st["live"] else ""
-                img = f'<img src="{esc(st.get("lead_image") or st["image"])}" alt="">' if st["image"] else ""
+                img = (f'<img src="{esc(st.get("lead_image") or st["image"])}" alt="" fetchpriority="high">'
+                       if st["image"] else "")
                 summary = f'<span class="s">{esc(st["summary"])}</span>' if st["summary"] else ""
                 parts.append(f'<a class="lead" href="{esc(st["link"])}">{img}'
                              f'<span class="t">{live}{esc(st["title"])}</span>{summary}</a>')
@@ -1137,7 +1207,10 @@ def render_global_search(sites, query, results=None, extras=None):
     else:
         items = results["items"]
         parts.append(f'<p class="fnote">{len(items)} {"story" if len(items) == 1 else "stories"} for “{esc(query)}”'
-                     + (f' · couldn’t search {esc(", ".join(s.name for s in results["slow"]))}' if results["slow"] else "")
+                     + (f' · {esc(" and ".join(s.name for s in results["slow"]))}: '
+                        f'{"its own search" if len(results["slow"]) == 1 else "their own searches"} didn’t answer in time, '
+                        f'so only {"its" if len(results["slow"]) == 1 else "their"} latest stories are included'
+                        if results["slow"] else "")
                      + "</p>")
         if not items:
             parts.append('<p class="err">Nothing found. Try fewer or different words.</p>')
@@ -1312,7 +1385,8 @@ def make_handler(sites):
         sys.stderr.write("[%s] %s\n" % (time.strftime("%d/%b/%Y %H:%M:%S"), message % args))
 
     def front_data(site):
-        return caches[site.slug].get("front", FRONT_TTL, lambda: {"front": site.front(), "fetched": time.time()})
+        return caches[site.slug].get("front", FRONT_TTL,
+                                     lambda: {"front": dedupe_front(site.front()), "fetched": time.time()})
 
     def load_front(site):
         try:
@@ -1574,8 +1648,20 @@ def make_handler(sites):
 
         def article_page(self, site, cache, source_path, live, from_feed):
             a = cache.get("a:" + source_path, LIVE_TTL if live else ARTICLE_TTL, lambda: site.article(source_path))
+            if not a.get("image") and not site.hidden:
+                a = dict(a, image=self.listing_picture(site, source_path))
             return render_article(site, a, (self.feed_next if from_feed else self.up_next)(site, cache, source_path),
                                   "/" if from_feed else None, coverage_for(site, a["title"]))
+
+        def listing_picture(self, site, source_path):
+            """The picture the outlet's front page shows for this story (as last loaded), else ""."""
+            hit = caches[site.slug].peek("front")
+            here = (site.local_link(site.origin + source_path) or "").rstrip("/")
+            for _, stories in ((hit[1]["front"]["sections"] if hit else None) or []):
+                for st in stories:
+                    if st["link"].rstrip("/") == here:
+                        return st.get("lead_image") or st.get("image") or ""
+            return ""
 
         def front_data(self, site, cache):
             return front_data(site)
