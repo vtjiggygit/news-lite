@@ -488,6 +488,13 @@ a{color:inherit;text-decoration:none}
 .bar .icon:last-child{margin-right:-8px}
 .bar .hubsearch{margin-left:-6px}
 .menubtn{border:0;background:none;cursor:pointer;margin:0 -6px 0 -8px}
+body.embed{overflow:hidden}
+body.embed main{max-width:none;padding:0}
+.embedbar{display:flex;align-items:center;justify-content:space-between;gap:10px;height:36px;padding:0 16px;
+  border-bottom:1px solid var(--line);color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden}
+.embedbar span{overflow:hidden;text-overflow:ellipsis}
+.embedbar a{flex:none;color:var(--accent);font-weight:600}
+iframe.embed{display:block;width:100%;height:calc(100vh - 89px);height:calc(100dvh - 89px);border:0;background:#fff}
 .foot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;max-width:720px;margin:0 auto;padding:22px 16px 40px;
   border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 .foot a{color:var(--accent);font-weight:600;padding:6px 0}
@@ -1115,6 +1122,8 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
     the outlet's front page or, when `list_page` is "/", the news feed. `coverage` is [(site, story)]: the same
     story at other outlets."""
     esc = html.escape
+    if a.get("embed"):
+        return render_embedded(site, a, up_next, list_page)
     words = len(re.sub(r"<[^>]+>", " ", a["body"]).split())
     minutes = f"{max(1, round(words / 230))} min read" if words >= 150 else ""
     meta = " · ".join(x for x in (a.get("byline"), format_time(a.get("published")), minutes) if x)
@@ -1151,6 +1160,27 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
         parts.extend(story_row(st) for st in stories)
     parts.append(LAST_READ_JS.format(home=list_page or site.home))
     return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
+
+
+# Outlets whose pages News Lite can't read (WSJ) open as the publisher's page in a frame: the reader's own
+# browser loads it, signed in as they are. The frame may not take the whole window over (no top navigation);
+# links inside it open in the frame or, for new windows, in a new tab.
+EMBED_SANDBOX = ("allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox "
+                 "allow-storage-access-by-user-activation")
+
+
+def render_embedded(site, a, up_next=None, list_page=None):
+    esc = html.escape
+    host = urllib.parse.urlsplit(a["embed"]).netloc.removeprefix("www.")
+    next_button = ""
+    if up_next:
+        next_button = f'<a class="nextbtn" href="{esc(up_next[1]["link"])}" onclick="{NEXT_JS}">Next ›</a>'
+    content = (f'<div class="embedbar"><span>From {esc(host)}, signed in as you.</span>'
+               f'<a href="{esc(a["embed"])}">Paywall? Open on {esc(site.brand)} ↗</a></div>'
+               f'<iframe class="embed" src="{esc(a["embed"])}" title="{esc(a["title"])}" sandbox="{EMBED_SANDBOX}" '
+               'allow="fullscreen; autoplay; encrypted-media; storage-access"></iframe>'
+               + LAST_READ_JS.format(home=list_page or site.home))
+    return page_html(site, a["title"], content, back=True, right=next_button, back_to=list_page, layout="embed", menu=False)
 
 
 # --------------------------------------------------------------------------- search across every outlet
@@ -1773,7 +1803,8 @@ def make_handler(sites):
                              f"private, max-age={max_age}" if max_age else "no-cache")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; "
-                             "script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
+                             "script-src 'unsafe-inline'; connect-src 'self'; frame-src https://*.wsj.com https://*.dowjones.com; "
+                             "base-uri 'none'; form-action 'self'; "
                              "frame-ancestors 'none'")  # connect-src: the ☰ menu loads from /menu
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")

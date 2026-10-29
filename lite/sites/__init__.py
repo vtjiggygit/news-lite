@@ -30,6 +30,7 @@ from lite.sites.toi import TimesOfIndia
 from lite.sites.tpg import PointsGuy
 from lite.sites.verge import FieldGulls, Verge
 from lite.sites.web import Web
+from lite.sites.wsj import Wsj
 from lite.sites.valnet import AndroidPolice, HowToGeek, SimpleFlying, Xda
 from lite.sites.wp_sites import (BoardingArea, DoctorOfCredit, Electrek, FrequentMiler, GeekWire, MyNorthwest,
                                  NineToFiveGoogle, NineToFiveMac, PcWorld, Quanta, TechCrunch, TheHill,
@@ -37,7 +38,7 @@ from lite.sites.wp_sites import (BoardingArea, DoctorOfCredit, Electrek, Frequen
 
 SITES = [
     # News
-    TimesOfIndia, Guardian, Bbc, Npr, CbsNews, NbcNews, Ndtv, AlJazeera, KhaleejTimes, GulfTimes, Axios, TheHill,
+    TimesOfIndia, Guardian, Bbc, Npr, CbsNews, NbcNews, Ndtv, AlJazeera, KhaleejTimes, GulfTimes, Axios, TheHill, Wsj,
     # Tech
     Cnet, Xda, AndroidPolice, NineToFiveGoogle, NineToFiveMac, ArsTechnica, Verge, Engadget, TechCrunch,
     HackerNews, Slashdot, TheRegister, HowToGeek, Electrek, GsmArena, TomsHardware, PcMag, PcWorld,
