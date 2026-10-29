@@ -746,6 +746,27 @@ HOME_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
 MENU_ICON = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
              'stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>')
 HUB_ACCENT = "#2f3b52"
+
+# Chrome can install News Lite as an app (⋮ › Add to Home screen › Install). It opens in a window of its own, and
+# a story that opens on its outlet's site (WSJ) shows over it with an ✕ that returns to News Lite. Chrome fetches
+# the manifest and icons without cookies, so they're served without the PIN.
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+MANIFEST = {
+    "id": "/", "name": "News Lite", "short_name": "News Lite", "description": "Ad-free news from many outlets",
+    "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#ffffff", "theme_color": "#ffffff",
+    "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+              {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+              {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    # Long-press the app icon for these.
+    "shortcuts": [{"name": "Search all outlets", "short_name": "Search", "url": "/search",
+                   "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+                  {"name": "Surprise me: a random story", "short_name": "Surprise me", "url": "/random",
+                   "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]}],
+}
+APP_FILES = {"/manifest.webmanifest": (json.dumps(MANIFEST).encode(), "application/manifest+json")}
+for _name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
+    with open(os.path.join(STATIC_DIR, _name), "rb") as _f:
+        APP_FILES["/" + _name] = (_f.read(), "image/png")
 # Every page but the PIN page ends with a footer, and a "back to top" button appears after a couple of screens.
 FOOTER = ('<footer class="foot"><a href="#" onclick="scrollTo({top:0,behavior:\'smooth\'});return false">↑ Back to top</a>'
           '<a href="/">Home</a><a href="/search">Search</a><span>News Lite · ad-free reader</span></footer>'
@@ -820,6 +841,8 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 <meta name="referrer" content="same-origin">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
 <title>{esc(title)}</title>
 <style>:root{{--accent:{accent};--accent-dark:color-mix(in srgb,{accent} 55%,#fff)}}{CSS}</style>
 <script>addEventListener('error',function(e){{if(e.target.tagName==='IMG')e.target.style.display='none'}},true)</script>
@@ -1576,6 +1599,9 @@ def make_handler(sites):
                 return self.send_body(b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8", max_age=86400)
             if path == "/favicon.ico":
                 return self.send_body(b"", "image/x-icon", 204, max_age=86400)
+            if path in APP_FILES:
+                data, content_type = APP_FILES[path]
+                return self.send_body(data, content_type, max_age=86400)
             if not self.is_unlocked():
                 return self.send_html(render_pin(safe_next(self.path)), 401)
             if path == "/":
@@ -1776,8 +1802,8 @@ def make_handler(sites):
                              f"private, max-age={max_age}" if max_age else "no-cache")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; "
-                             "script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
-                             "frame-ancestors 'none'")  # connect-src: the ☰ menu loads from /menu
+                             "script-src 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; "
+                             "form-action 'self'; frame-ancestors 'none'")  # connect-src: the ☰ menu loads from /menu
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Robots-Tag", "noindex, nofollow")  # personal mirror; keep it out of search engines

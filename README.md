@@ -132,6 +132,14 @@ in `settings.local.json` (not in git): `{"pin": "...", "cookie_key": "<generated
 hold `seattletimes_cookie`, the subscriber login used only for Seattle Times requests. Changing it signs
 every device out. Five wrong tries from one address lock it out for 15 minutes.
 
+## Installing as an app
+
+Chrome can install News Lite (⋮ › Add to Home screen › Install): it opens in its own window, and a story
+that opens on its outlet's site (WSJ) shows over it with an ✕ back to News Lite. The manifest
+(`/manifest.webmanifest`) and the icons in `lite/static/` (drawn by `tools/make_icons.py`) are served
+without the PIN, because Chrome fetches them without cookies. Long-pressing the app icon offers Search and
+Surprise me.
+
 ## Deployment on this PC
 
 - `start_news_lite.ps1` starts `server.py` on 127.0.0.1:5101 if nothing is listening there; the
