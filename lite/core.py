@@ -1817,12 +1817,18 @@ def make_handler(sites):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets a second copy bind a port that is already in use (requests then go to either), so
+    # copies started by the supervisor piled up: hundreds by 2026-11-08. Without it a second copy fails at start.
+    allow_reuse_address = os.name != "nt"
+
+
 def serve(sites, host, port):
     """Run the hub (landing page plus every outlet under /<slug>/) until interrupted."""
     if sys.stderr is None:  # pythonw with nowhere to write
         sys.stderr = open(os.devnull, "w")
     handler = make_handler(sites)
-    server = ThreadingHTTPServer((host, port), handler)
+    server = Server((host, port), handler)
     threading.Thread(target=handler.keep_feed_warm, daemon=True, name="feed-warmer").start()
     server.daemon_threads = True
     print(f"News Lite on http://{host}:{port}/ with {', '.join('/' + s.slug + '/' for s in sites)} "

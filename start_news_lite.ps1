@@ -6,11 +6,19 @@ $RepoRoot = $PSScriptRoot
 $LogFile = Join-Path $RepoRoot "supervisor.log"
 "$(Get-Date -Format s) invoked" | Out-File -FilePath $LogFile -Append
 
-# The listening socket is the guard: a venv's pythonw.exe is only a launcher, and the child it spawns is
-# what holds the port.
-$listener = Get-NetTCPConnection -State Listen -LocalPort 5101 -ErrorAction SilentlyContinue
-if ($listener) {
-    "$(Get-Date -Format s) already running (PID $($listener.OwningProcess) listening on 5101)" | Out-File -FilePath $LogFile -Append
+# The port is the guard: a venv's pythonw.exe is only a launcher, and the child it spawns is what holds the port.
+# Connect to it to see whether it's answering. Get-NetTCPConnection sometimes came back empty when the PC was
+# busy, which started another copy every few minutes (hundreds of copies by 2026-11-08).
+function Test-Answering([int]$Port) {
+    foreach ($attempt in 1..3) {
+        $client = New-Object Net.Sockets.TcpClient
+        try { if ($client.ConnectAsync("127.0.0.1", $Port).Wait(3000)) { return $true } } catch {} finally { $client.Close() }
+        Start-Sleep -Seconds 2
+    }
+    return $false
+}
+if (Test-Answering 5101) {
+    "$(Get-Date -Format s) already running (answering on 5101)" | Out-File -FilePath $LogFile -Append
     exit 0
 }
 
