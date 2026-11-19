@@ -18,7 +18,8 @@ import re
 import urllib.parse
 from datetime import datetime
 
-from lite.core import FEED_MORE_JS, FEED_SUFFIX, HOME_JS, ago, msn_switch, page_html, trend_href
+from lite import fresh as fresh_mod
+from lite.core import FEED_MORE_JS, FEED_SUFFIX, HOME_JS, fresh_picker, msn_switch, page_html, trend_href, when_text
 
 GROUP_ICONS = {"News": "📰", "Tech": "💻", "Science": "🔭", "Points & travel": "✈️", "Seattle": "🌲",
                "Sports": "🏈", "Finance": "📈"}
@@ -163,7 +164,7 @@ def href(st):
 
 
 def source_line(site, st, show_time=True):
-    when = ago(st.get("published")) if show_time else ""
+    when = when_text(st) if show_time else ""
     return (f'<span class="msrc"><i style="--c:{site.accent}" aria-hidden="true">{esc(site.brand[0])}</i>'
             f'{esc(site.name)}{f" · {esc(when)}" if when else ""}</span>')
 
@@ -256,7 +257,7 @@ def weather_html(extras):
             f'<span class="days">{"".join(days)}</span><span class="mnote">Forecast from the National Weather Service ›</span></a>')
 
 
-def render(sites, stands, failed, fetched, extras=None):
+def render(sites, stands, failed, fetched, extras=None, minutes=0):
     picks = build(stands, int(fetched))
     cards = [card_html(site, st) for site, st in picks["cards"]]
     topics = [list_html(g, GROUP_ICONS.get(g, "🗞️"), items) for g, items in picks["topics"]]
@@ -285,12 +286,14 @@ def render(sites, stands, failed, fetched, extras=None):
         grid += '<template id="feed-more">' + "".join(items[FIRST_ITEMS:]) + "</template>"
     today = datetime.now().strftime("%A, %B %d").replace(" 0", " ")
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    parts = [MSN_CSS, f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span>{msn_switch(True)}</div>',
+    parts = [MSN_CSS, f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
+             f'{fresh_picker(minutes, "/")}{msn_switch(True)}</span></div>',
              f'<div class="mgrid">{grid}</div><div id="feed-end"></div>']
     if failed:
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
     if not stands:
-        parts.append('<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
+        parts.append(f'<p class="err">Nothing from the last {fresh_mod.SHORT[minutes]}.</p>' if minutes else
+                     '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
     parts.append(FEED_MORE_JS + HOME_JS + MSN_JS)
     w = (extras or {}).get("weather")
     right = (f'<span class="mwx" title="{esc(w["words"])}">{w["icon"]} {w["temp"]}° <span>Seattle</span></span>' if w else "")
@@ -314,8 +317,9 @@ body.msn main{max-width:1340px;padding:0 16px 48px}
  body.msn .msearch svg{flex:none;width:19px;height:19px}
  body.msn .msearch input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--fg);font:inherit;font-size:16px;outline:none}
  body.msn .msearch-icon{display:none}}
-.mtop{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;color:var(--muted);font-size:14px}
+.mtop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;color:var(--muted);font-size:14px}
 .mtop b{color:var(--fg);font-weight:600}
+.mtools{display:flex;align-items:center;gap:12px;margin-left:auto}
 .mgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media (min-width:640px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:400px;grid-auto-flow:dense}
  .mhero{grid-column:span 2}}

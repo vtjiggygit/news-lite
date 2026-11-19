@@ -25,6 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from bs4 import BeautifulSoup, Comment
 
+from lite import fresh as fresh_mod
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
       "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
@@ -560,6 +562,20 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .switch.on i{background:var(--accent)}
 .switch.on i::after{left:19px}
 @media (prefers-color-scheme:dark){.switch i{background:#444}.switch.on i{background:var(--accent)}}
+.freshbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:4px 0 10px;color:var(--muted);font-size:13px}
+.fresh{position:relative;flex:none}
+.fresh summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;
+  border:1px solid var(--line);color:var(--fg);font-size:14px;font-weight:600;white-space:nowrap}
+.fresh summary::-webkit-details-marker{display:none}
+.fresh summary::after{content:"▾";color:var(--muted);font-size:12px}
+.fresh.on summary{background:var(--accent);border-color:var(--accent);color:#fff}
+.fresh.on summary::after{color:#fff}
+.fresh .fmenu{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:170px;display:flex;flex-direction:column;
+  padding:6px;border-radius:12px;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.fresh .fmenu a{padding:9px 12px;border-radius:8px;font-size:15px;color:var(--fg)}
+.fresh .fmenu a.cur{color:var(--accent);font-weight:700}
+.fresh .fmenu a:hover{background:var(--card)}
+.freshbar .fx-all{color:var(--accent);font-weight:600}
 .srcs{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 6px}
 .srcs a{display:flex;align-items:center;gap:6px;flex:none;padding:7px 13px 7px 11px;border-radius:999px;
   background:var(--card);font-size:13px;font-weight:600}
@@ -856,10 +872,12 @@ def anchor(name):
     return "s-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def story_row(st, note_date="%b %d"):
+def story_row(st, note_date="%b %d", relative=False):
+    """`relative` shows "2h ago" (or "~2h ago" from when an undated story was first seen) instead of the date."""
     esc = html.escape
     live = '<span class="live">LIVE</span>' if st["live"] else ""
-    note = " · ".join(x for x in (st.get("kicker"), format_time(st.get("published"), note_date)) if x)
+    when = when_text(st) if relative else format_time(st.get("published"), note_date)
+    note = " · ".join(x for x in (st.get("kicker"), when) if x)
     note = f"<small>{esc(note)}</small>" if note else ""
     img = f'<img src="{esc(st["image"])}" alt="" loading="lazy">' if st["image"] else ""
     return f'<a class="story" href="{esc(st["link"])}"><span class="t">{live}{esc(st["title"])}{note}</span>{img}</a>'
@@ -912,6 +930,7 @@ FEED_WARM_EVERY = 240
 FEED_WARM_WHILE_USED = 12 * 3600
 FEED_STALE_LIMIT = 15 * 60
 FEED_WAIT = 4
+FEED_IDLE_EVERY = 15 * 60  # how often the front pages are still read when nobody has opened the feed lately
 
 
 def dedupe_front(front):
@@ -941,12 +960,15 @@ def outlet_order(sections):
     return order
 
 
-def build_newsstand(fronts):
-    """fronts: [(site, front)] in landing-page order → [(site, [story])], up to STAND_PER_OUTLET each."""
+def build_newsstand(fronts, cutoff=None):
+    """fronts: [(site, front)] in landing-page order → [(site, [story])], up to STAND_PER_OUTLET each. With
+    `cutoff` (a Unix time), only stories published (or first seen) since then."""
     stands = []
     for site, front in fronts:
         seen, stories = set(), []
         for st in outlet_order(front["sections"]):
+            if cutoff and not fresh_mod.is_fresh(st, cutoff):
+                continue
             if st["link"] not in seen:
                 seen.add(st["link"])
                 stories.append(st)
@@ -966,6 +988,34 @@ def ago(dt):
     return format_time(dt, "%b %d")
 
 
+def when_text(st):
+    """ "7h ago" from the published time; "~7h ago" from when an undated story was first seen."""
+    when, estimated = fresh_mod.story_time(st)
+    text = ago(when)
+    return "~" + text if text and estimated else text
+
+
+def fresh_picker(minutes, back):
+    """The "Any time ▾" picker: a drop-down of links to /fresh, which remembers the choice and comes back."""
+    esc = html.escape
+    links = "".join(
+        f'<a href="/fresh?{esc(urllib.parse.urlencode({"m": m, "back": back}))}"'
+        f'{" class=cur" if m == minutes else ""}>{esc(label)}</a>' for m, label in fresh_mod.CHOICES)
+    label = fresh_mod.LABELS[minutes]
+    return (f'<details class="fresh{" on" if minutes else ""}"><summary aria-label="Show stories from: {label}">'
+            f'🕒 {esc(label)}</summary><nav class="fmenu">{links}</nav></details>')
+
+
+def fresh_bar(minutes, back, hidden=0, undated_note=True):
+    """The picker with, when it's on, how many stories it's hiding and a link back to all of them."""
+    note = ""
+    if minutes:
+        all_link = f'<a class="fx-all" href="/fresh?{html.escape(urllib.parse.urlencode({"m": 0, "back": back}))}">Show all</a>'
+        hidden_text = f"{hidden} older or undated hidden · " if hidden else ""
+        note = f"<span>{hidden_text}{all_link}</span>"
+    return f'<div class="freshbar">{fresh_picker(minutes, back)}{note}</div>'
+
+
 def feed_item(site, st, big=False, first=False, suffix=FEED_SUFFIX, full_time=False):
     """One story card with its outlet's badge. `full_time` shows the date and time ("Oct 5, 2026 · 6:47 AM")
     instead of "7h ago"; a story whose outlet gives no date but is on its front page now says so."""
@@ -973,7 +1023,7 @@ def feed_item(site, st, big=False, first=False, suffix=FEED_SUFFIX, full_time=Fa
     live = '<span class="live">LIVE</span>' if st["live"] else ""
     source = (f'<span class="src" style="--c:{site.accent}"><i aria-hidden="true">{esc(site.brand[0])}</i>'
               f'{esc(site.name)}</span>')
-    when = (format_time(st["published"]) or ("On the front page now" if st.get("front_now") else "")) if full_time         else ago(st["published"])
+    when = (format_time(st["published"]) or ("On the front page now" if st.get("front_now") else "")) if full_time         else when_text(st)
     note = " · ".join(x for x in (when, st.get("kicker")) if x)
     note = f"<small>{esc(note)}</small>" if note else ""
     href = esc(st["link"] + suffix)
@@ -1039,7 +1089,7 @@ def stand_card(site, st, first=False):
                    f'{summary}</span>')
     live = '<span class="live">LIVE</span>' if st["live"] else ""
     return (f'<a class="sc" href="{esc(st["link"] + FEED_SUFFIX)}">{picture}<span class="t">{live}{esc(st["title"])}</span>'
-            f'<small>{esc(ago(st["published"]))}</small></a>')
+            f'<small>{esc(when_text(st))}</small></a>')
 
 
 def today_line(extras):
@@ -1079,13 +1129,13 @@ def trending_block(extras):
     return "".join(parts)
 
 
-def render_feed(sites, stands, failed, fetched, extras=None):
+def render_feed(sites, stands, failed, fetched, extras=None, minutes=0):
     """The home page with the feed switch on: the Today line, trending, a chip for every outlet, then the
-    newsstand."""
+    newsstand (only stories from the last `minutes` when the picker is on)."""
     esc = html.escape
     chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
     parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{switches(True)}</div>', today_line(extras),
-             trending_block(extras),
+             fresh_bar(minutes, "/"), trending_block(extras),
              f'<h2 class="grp">{len(sites)} outlets</h2><nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
     group = None
     for n, (site, stories) in enumerate(stands):
@@ -1104,16 +1154,24 @@ def render_feed(sites, stands, failed, fetched, extras=None):
     if failed:
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
     if not stands:
-        parts.append('<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
+        parts.append(f'<p class="err">Nothing from the last {fresh_mod.SHORT[minutes]}.</p>' if minutes else
+                     '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
     parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS + ROW_ARROWS_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
     return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
 
-def render_front(site, front, fetched):
+def render_front(site, front, fetched, minutes=0):
     esc = html.escape
+    full = front
+    front, hidden = fresh_mod.filter_front(front, fresh_mod.cutoff_for(minutes))
     sections = front["sections"]
-    parts = []
+    parts = [fresh_bar(minutes, site.home, hidden)]
+    if not sections and minutes:
+        undated = not any(st.get("published") for _, stories in full["sections"] for st in stories)
+        why = (f" {esc(site.name)} doesn’t date its stories, so News Lite times them from when they first appear on its"
+               " front page; new ones will show here." if undated else "")
+        parts.append(f'<p class="err">Nothing from {esc(site.name)} in the last {fresh_mod.SHORT[minutes]}.{why}</p>')
     if len(sections) > 1:
         parts.append('<nav class="chips">' + "".join(f'<a href="#{anchor(n)}">{esc(n)}</a>' for n, _ in sections)
                      + "</nav>")
@@ -1128,7 +1186,7 @@ def render_front(site, front, fetched):
                 parts.append(f'<a class="lead" href="{esc(st["link"])}">{img}'
                              f'<span class="t">{live}{esc(st["title"])}</span>{summary}</a>')
             else:
-                parts.append(story_row(st))
+                parts.append(story_row(st, relative=bool(minutes)))
     parts.append(HOME_JS)
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
     return page_html(site, f"{site.brand} Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
@@ -1408,9 +1466,11 @@ def make_handler(sites):
     def log(message, *args):
         sys.stderr.write("[%s] %s\n" % (time.strftime("%d/%b/%Y %H:%M:%S"), message % args))
 
+    first_seen = fresh_mod.FirstSeen(os.path.join(ROOT, "first_seen.json"))
+
     def front_data(site):
-        return caches[site.slug].get("front", FRONT_TTL,
-                                     lambda: {"front": dedupe_front(site.front()), "fetched": time.time()})
+        return caches[site.slug].get("front", FRONT_TTL, lambda: {
+            "front": first_seen.stamp(site.slug, dedupe_front(site.front())), "fetched": time.time()})
 
     def load_front(site):
         try:
@@ -1493,6 +1553,14 @@ def make_handler(sites):
             return hit[1]
         return build_feed_now(max_wait=FEED_WAIT)
 
+    def feed_view(minutes):
+        """The feed as current_feed() gives it, with only stories from the last `minutes` when that's set."""
+        stands, failed, fetched = current_feed()
+        hit = hub_cache.peek("fronts")
+        if not minutes or not hit:
+            return stands, failed, fetched
+        return build_newsstand(hit[1], fresh_mod.cutoff_for(minutes)), failed, fetched
+
     def search_all(query):
         """{"items": [(site, story)], "slow": [outlets whose own search didn't answer in time]}."""
         words = search_words(query)
@@ -1529,10 +1597,14 @@ def make_handler(sites):
         return {"items": rank_results(found), "slow": slow}
 
     def keep_feed_warm():
-        """Runs for the life of the server: builds the feed once at start, then keeps it fresh while in use."""
+        """Runs for the life of the server: builds the feed once at start, then keeps it fresh while in use, and
+        reads the front pages now and then even when not, so undated stories' first-seen times stay close."""
         first = True
+        last_build = 0.0
         while True:
-            if first or time.time() - last_feed_visit[0] < FEED_WARM_WHILE_USED:
+            if (first or time.time() - last_feed_visit[0] < FEED_WARM_WHILE_USED
+                    or time.time() - last_build >= FEED_IDLE_EVERY - 5):
+                last_build = time.time()
                 try:
                     build_feed_now()
                 except Exception as exc:
@@ -1606,25 +1678,28 @@ def make_handler(sites):
                 return self.send_html(render_pin(safe_next(self.path)), 401)
             if path == "/":
                 # Not stored for long: the page changes when the feed or MSN switch is flipped.
+                minutes = self.fresh_minutes()
                 if self.cookie_on(MSN_COOKIE):
-                    return self.respond(None, lambda: msn_mod.render(sites, *current_feed(), extras=current_extras()),
+                    return self.respond(None, lambda: msn_mod.render(sites, *feed_view(minutes), extras=current_extras(),
+                                                                     minutes=minutes),
                                         0, "Couldn't load the news. Pull to refresh.")
                 if not self.feed_on():
                     return self.send_html(render_landing(sites))
-                return self.respond(None, lambda: render_feed(sites, *current_feed(), extras=current_extras()), 0,
+                return self.respond(None, lambda: render_feed(sites, *feed_view(minutes), extras=current_extras(),
+                                                              minutes=minutes), 0,
                                     "Couldn't load the news feed. Pull to refresh.")
             if path == "/search":
                 return self.global_search(urllib.parse.parse_qs(url.query))
             if path == "/menu":
                 try:
-                    stands = current_feed()[0]
+                    stands = feed_view(self.fresh_minutes())[0]
                 except Exception:
                     stands = []
                 return self.send_html(menu_mod.render_menu(sites, stands, current_extras(), self.cookie_on(MSN_COOKIE),
                                                            self.feed_on()))
             if path == "/random":
                 try:
-                    st = menu_mod.random_story(current_feed()[0])
+                    st = menu_mod.random_story(feed_view(self.fresh_minutes())[0])
                 except Exception:
                     st = None
                 return self.redirect(st["link"] if st else "/")
@@ -1642,6 +1717,15 @@ def make_handler(sites):
                 return self.send_body(b"", "text/plain", 303, extra_headers={
                     "Location": "/",
                     "Set-Cookie": f"{name}={int(on)}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
+                                  f"Path=/; SameSite=Lax{secure}"})
+            if path == "/fresh":
+                # The "Any time ▾" picker: remember the choice, then go back to the page it was picked on.
+                params = urllib.parse.parse_qs(url.query)
+                minutes = fresh_mod.minutes_from(params.get("m", ["0"])[0])
+                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                return self.send_body(b"", "text/plain", 303, extra_headers={
+                    "Location": safe_next(params.get("back", ["/"])[0]),
+                    "Set-Cookie": f"{fresh_mod.COOKIE}={minutes}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
                                   f"Path=/; SameSite=Lax{secure}"})
             if path == "/unlock":
                 return self.redirect("/")
@@ -1697,7 +1781,7 @@ def make_handler(sites):
 
         def front_page(self, site, cache):
             data = self.front_data(site, cache)
-            return render_front(site, data["front"], data["fetched"])
+            return render_front(site, data["front"], data["fetched"], self.fresh_minutes())
 
         def up_next(self, site, cache, source_path):
             """(section, story) after this article in the outlet's front-page order, or None when the article
@@ -1716,6 +1800,16 @@ def make_handler(sites):
         def feed_on(self):
             return self.cookie_on(FEED_COOKIE)
 
+        def fresh_minutes(self):
+            """The picker's choice: only stories from the last this many minutes (0 = any time)."""
+            cookies = http.cookies.SimpleCookie()
+            try:
+                cookies.load(self.headers.get("Cookie", ""))
+            except http.cookies.CookieError:
+                return 0
+            morsel = cookies.get(fresh_mod.COOKIE)
+            return fresh_mod.minutes_from(morsel.value if morsel else 0)
+
         def cookie_on(self, name):
             cookies = http.cookies.SimpleCookie()
             try:
@@ -1729,8 +1823,9 @@ def make_handler(sites):
             """(outlet name, story) after this article on the home page as last shown: the next card in its
             row, after the last one the next outlet's first story."""
             try:
+                minutes = self.fresh_minutes()
                 hit = hub_cache.peek("feed")  # the page the reader saw, however old
-                stands = (hit[1] if hit else current_feed())[0]
+                stands = feed_view(minutes)[0] if minutes else (hit[1] if hit else current_feed())[0]
             except Exception:
                 return None
             here = site.local_link(site.origin + source_path)
@@ -1804,6 +1899,7 @@ def make_handler(sites):
                              "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; "
                              "script-src 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; "
                              "form-action 'self'; frame-ancestors 'none'")  # connect-src: the ☰ menu loads from /menu
+            self.send_header("Vary", "Cookie")  # pages change with the layout switches and the time picker
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Robots-Tag", "noindex, nofollow")  # personal mirror; keep it out of search engines
