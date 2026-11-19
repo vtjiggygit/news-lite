@@ -121,7 +121,35 @@ class BoardingArea(WordPress):
     origin = "https://boardingarea.com"
     group = "Points & travel"
     not_posts = frozenset({"blogs", "go", "post-topic", "region", "credit-cards"})
-    body_drop = ["[class*=card-offer]", "[class*=apply]", ".wp-block-buttons"]
+    body_drop = ["[class*=card-offer]", "[class*=apply]", ".wp-block-buttons", ".sharethis-inline-share-buttons"]
+    front_count = 40  # about a quarter are the Portuguese and Spanish blogs, which are left out
+
+    # Since mid-October 2026 the site's own posts have stopped; its front page is the network's member-blog
+    # posts, copied in full as the "blog-post" type and linked as /?blog-post=<slug>.
+    @property
+    def api(self):
+        return self.origin + "/wp-json/wp/v2/blog-post"
+
+    def read_path(self, url):
+        parts = urllib.parse.urlsplit(urllib.parse.urljoin(self.origin, url or ""))
+        slug = urllib.parse.parse_qs(parts.query).get("blog-post", [""])[0]
+        if parts.netloc in self.hosts and re.fullmatch(r"[a-z0-9-]+", slug):
+            return f"/blog-post/{slug}"
+        return None
+
+    def original(self, source_path):
+        return f"{self.origin}/?blog-post={source_path.removeprefix('/blog-post/').strip('/')}"
+
+    def post_byline(self, post):
+        return plain_text((post.get("feed") or {}).get("title"))  # the member blog it came from
+
+    def post_story(self, post, image_size="medium"):
+        if (post.get("feed") or {}).get("intl"):
+            return None  # the Portuguese and Spanish member blogs
+        st = super().post_story(post, image_size)
+        if st:
+            st["kicker"] = st["kicker"] or self.post_byline(post)
+        return st
 
 
 class PcWorld(WordPress):

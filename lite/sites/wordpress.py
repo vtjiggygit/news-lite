@@ -85,6 +85,11 @@ class WordPress(Site):
         """The post's WordPress slug: the last part of its path."""
         return [s for s in path.split("/") if s][-1]
 
+    def post_byline(self, post):
+        authors = (post.get("_embedded") or {}).get("author") or []
+        return (plain_text((post.get("yoast_head_json") or {}).get("author"))
+                or ", ".join(plain_text(a.get("name")) for a in authors if isinstance(a, dict) and a.get("name")))
+
     def post_story(self, post, image_size="medium"):
         link = self.local_link(post.get("link"))
         if not link:
@@ -115,9 +120,7 @@ class WordPress(Site):
         if not posts:
             raise NotAnArticle(path)
         post = posts[0]
-        authors = (post.get("_embedded") or {}).get("author") or []
-        byline = (plain_text((post.get("yoast_head_json") or {}).get("author"))
-                  or ", ".join(plain_text(a.get("name")) for a in authors if isinstance(a, dict) and a.get("name")))
+        byline = self.post_byline(post)
         source = post.get("link") or self.origin + path
         page = None  # the article's own page, fetched only when the API lacks something
         if not byline or (self.related_selector and not post.get("jetpack-related-posts")):
