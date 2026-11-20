@@ -27,7 +27,7 @@ class Wired(FeedReader):
     body_drop = ["[class*=newsletter]", "[class*=Newsletter]", "[class*=product-card]", "[class*=ProductCard]",
                  "[class*=affiliate]", "[class*=callout]", "[class*=related]", "[class*=Related]"]
     junk_text = re.compile(r"(?i)^(?:get (?:the|our) .* newsletter|if you buy something using links|"
-                           r"let us know what you think|you might also like)")
+                           r"let us know what you think|you might also like|this is an edition of the)")
 
 
 class Mashable(FeedReader):
@@ -43,9 +43,9 @@ class Mashable(FeedReader):
     article_path = re.compile(r"/(?:article|tech|life|entertainment|science|culture|social-good|video)/[a-z0-9-]+")
     front_skip = re.compile(DEALS.pattern + r"|/video/|-deal-|-sale-|discount-code|promo-code|-for-\$\d", re.I)
     body_selector = "#article"
-    body_drop = ["[class*=newsletter]", "[class*=product]", "[class*=ad-unit]", "[class*=video]", "[class*=related]",
+    body_drop = ["section.invisible", "[class*=newsletter]", "[class*=product]", "[class*=ad-unit]", "[class*=video]", "[class*=related]",
                  "[class*=commerce]"]
-    junk_text = re.compile(r"(?i)^(?:topics$|mashable is a global|this article reflects the opinion)")
+    junk_text = re.compile(r"(?i)^(?:topics$|mashable is a global|this article reflects the opinion)|sign up for mashable")
 
 
 class Gizmodo(FeedReader):
@@ -61,7 +61,8 @@ class Gizmodo(FeedReader):
     article_path = re.compile(r"/[a-z0-9]+(?:-[a-z0-9]+)+-\d{7,}")
     front_skip = re.compile(DEALS.pattern + r"|-price-\d", re.I)
     body_selector = "div.entry-content"
-    body_drop = ["[class*=newsletter]", "[class*=product]", "[class*=commerce]", "[class*=related]", "[class*=ad-]"]
+    body_drop = ["div.not-prose", "[class*=newsletter]", "[class*=product]", "[class*=commerce]", "[class*=related]",
+                 "[class*=ad-]"]  # not-prose: newsletter and product boxes set apart from the text
     junk_text = re.compile(r"(?i)^(?:see (?:at|on) amazon|see price at|explore more on these topics)")
 
 
@@ -78,6 +79,7 @@ class AndroidAuthority(FeedReader):
     per_section = 30
     article_path = re.compile(r"/[a-z0-9]+(?:-[a-z0-9]+)+-\d{6,}/?")
     front_skip = DEALS
+    chunked = True  # its class names are build hashes, so the text is found by shape
     body_drop = ["[class*=newsletter]", "[class*=Newsletter]", "[class*=poll]", "[class*=Poll]", "[class*=product]",
                  "[class*=Product]", "[class*=related]", "[class*=Related]", "[class*=deal]", "[class*=Deal]",
                  "[class*=author]", "[class*=Author]", "[class*=comments]", "[class*=breadcrumb]"]

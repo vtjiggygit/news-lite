@@ -166,7 +166,7 @@ class FoxNews(FeedReader):
     body_selector = "div.article-body"
     body_drop = ["[class*=featured-video]", "[class*=related]", "[class*=ad-container]", "[class*=newsletter]",
                  "[class*=info]", "[class*=video-container]"]
-    junk_text = re.compile(r"(?i)^(?:click here to|like what you.re reading|download the fox news app|"
+    junk_text = re.compile(r"(?i)^(?:click here (?:to|for)|like what you.re reading|download the fox news app|"
                            r"get the fox news app|subscribe|fox news digital.s .* contributed)")
 
 
@@ -204,6 +204,7 @@ class HindustanTimes(FeedReader):
     article_path = re.compile(r"/(?!videos?/|photos?/|web-stories/)(?:[a-z0-9-]+/)+[a-z0-9-]+-\d{15}\.html")
     front_skip = re.compile(r"live-updates|-live-")
     harmless_class = re.compile(r"^taboola-readmore$")  # the story's wrapper
+    body_selector = "div.artContent"
     body_drop = ["[class*=storyAd]", "[class*=moreFrom]", "[class*=relatedStory]", "[class*=embed]", "[class*=freeReadAd]"]
     junk_text = re.compile(r"(?i)^(?:catch your daily dose|stay updated with|get latest news|"
                            r"for more updates|also read)")
@@ -281,7 +282,7 @@ class TheNational(FeedReader):
     # Stories: /<section…>/<yyyy>/<mm>/<dd>/<slug>/; not podcasts or videos
     article_path = re.compile(r"/(?!podcasts/|videos?/|opinion/cartoon/)(?:[a-z0-9-]+/)+\d{4}/\d\d/\d\d/[a-z0-9-]+/?")
     body_drop = ["[class*=newsletter]", "[class*=Newsletter]", "[class*=related]", "[class*=Related]",
-                 "[class*=ad-]", "[class*=promo]"]
+                 "[class*=ad-]", "[class*=promo]", "[class*=KeyWidget]", "[class*=ActionText]"]  # "Read More" boxes
 
 
 # ------------------------------------------------------------------------------------------------ Sports
@@ -318,7 +319,7 @@ class YahooSports(FeedReader):
     feeds = [("Latest", "https://sports.yahoo.com/rss/")]
     article_path = re.compile(r"/(?:[a-z0-9-]+/)*(?:articles?|news)/[a-z0-9-]+-\d{6,}\.html")
     front_skip = re.compile(r"-odds-|betting|best-bets")
-    body_drop = ["[class*=sdaContainer]", "[class*=caas-readmore]", "[class*=link-box]", "[class*=bet]"]
+    body_drop = ["[class*=sda]", "[class*=sdaContainer]", "[class*=caas-readmore]", "[class*=link-box]", "[class*=bet]"]
     junk_text = re.compile(r"(?i)^(?:story continues|read more|this article originally appeared)")
 
 

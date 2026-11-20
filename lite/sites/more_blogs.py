@@ -4,6 +4,8 @@ ZDNet, ScienceAlert, NASA, the points-and-travel blogs, the Seattle neighborhood
 
 import re
 
+from bs4 import BeautifulSoup
+
 from lite.sites.reader import DEALS, FeedReader, without_title_heading
 from lite.sites.wordpress import WordPress
 
@@ -128,7 +130,8 @@ class HeadForPoints(FeedReader):
     body_drop = ["[class*=newsletter]", "[class*=hfp-ad]", "[class*=related]", "[class*=share]", "[class*=author]",
                  "[class*=comment]", "[class*=bonus-box]"]
     junk_text = re.compile(r"(?i)^(?:want to earn more points|like this article\? never miss|"
-                           r"get the free head for points|\(?\s*head for points is the uk.s biggest)")
+                           r"get the free head for points|\(?\s*head for points is the uk.s biggest)|"
+                           r"sign up to our free weekly newsletter")
 
 
 class Pyok(MoreWordPress):
@@ -245,6 +248,15 @@ class CapitolHillSeattle(MoreWordPress):
     body_drop = ["[class*=sharedaddy]", "[class*=jp-relatedposts]", "[class*=subscribe]"]
     junk_text = re.compile(r"(?i)paywall-free|subscribe to chs|^(?:subscribe and support chs|chs is supported by)|"
                            r"pay what you can community news site")
+
+    def prepare_content(self, content):
+        """Without the Patreon pitch at the end of every post (a box of its own, not a paragraph)."""
+        soup = BeautifulSoup(content, "html.parser")
+        for a in soup.select("a[href*='patreon.com']"):
+            box = a.find_parent("div")
+            if box is not None and not box.decomposed:
+                box.decompose()
+        return str(soup)
 
 
 # ------------------------------------------------------------------------------------------------ Finance

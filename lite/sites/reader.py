@@ -7,6 +7,7 @@ from the page's schema.org data and meta tags. Pages marked as not free to read 
 shown; they link to the original.
 """
 
+import collections
 import copy
 import re
 import urllib.parse
@@ -56,6 +57,47 @@ def without_title_heading(body, title):
     return body
 
 
+def paragraph_chunks(soup):
+    """The article's text when it comes in chunks with ads between them (Android Authority): every element
+    shaped like (same tag and classes as) the one whose paragraphs hold the most words, outermost only."""
+    words = collections.Counter()
+    for p in soup.find_all("p"):
+        text = p.get_text(" ", strip=True)
+        if len(text) > 30 and p.parent is not None:
+            words[(p.parent.name, tuple(p.parent.get("class") or ()))] += len(text.split())
+    if not words:
+        return []
+    name, classes = words.most_common(1)[0][0]
+    chunks = [el for el in soup.find_all(name) if tuple(el.get("class") or ()) == classes]
+    return [el for el in chunks if not any(parent in chunks for parent in el.parents)]
+
+
+def picture_name(url):
+    """A picture's file name without size suffixes, through image proxies (Next.js's /_next/image/?url=...), so
+    the same photo at two sizes or in two folders compares equal."""
+    parts = urllib.parse.urlsplit(url or "")
+    inner = urllib.parse.parse_qs(parts.query).get("url")
+    if inner:
+        parts = urllib.parse.urlsplit(inner[0])
+    name = parts.path.rstrip("/").rsplit("/", 1)[-1].lower()
+    name = re.sub(r"(\.(jpe?g|png|webp|gif|avif))+$", "", name)
+    return re.sub(r"([-_]\d+x\d+|[-_]scaled|@\dx)+$", "", name)
+
+
+def without_lead_picture(body, image):
+    """The body without its first copy of the article's lead picture, which is already shown above it (Hindustan
+    Times and Prince of Travel repeat it)."""
+    name = picture_name(image)
+    if len(name) < 8 or name not in body.lower():
+        return body
+    soup = BeautifulSoup(body, "html.parser")
+    for img in soup.find_all("img"):
+        if picture_name(img.get("src")) == name:
+            (img.find_parent("figure") or img).decompose()
+            return str(soup)
+    return body
+
+
 def without_repeated_captions(body):
     """The body without paragraphs that only repeat a picture's caption (ABC Australia prints each caption
     twice)."""
@@ -81,6 +123,7 @@ class FeedReader(FeedFront):
     body_drop = ()           # extra selectors removed from the text, on top of the usual promos (web.BODY_DROP)
     junk_text = None         # extra regex for boilerplate paragraphs, on top of JUNK
     front_skip = None        # regex for article links kept off the front page
+    chunked = False          # True when the text comes in several same-shaped blocks (see paragraph_chunks)
     harmless_class = None    # regex for class names that look like ad slots to clean_html but hold the text
     min_words = 40           # shorter pages are videos, galleries or teasers, not articles (breaking news can be 50)
     per_section = 25         # stories kept from each feed
@@ -101,6 +144,10 @@ class FeedReader(FeedFront):
         for name, stories in front["sections"]:
             kept = [st for st in stories if st["link"] not in self.paid
                     and not (self.front_skip and self.front_skip.search(st["link"]))]
+            for st in kept:  # "News/Politics" (CBC), "Culture / Digital Culture": the last part
+                st["kicker"] = st["kicker"].rsplit("/", 1)[-1].strip()
+                if urllib.parse.urlsplit(st["image"]).path in ("", "/"):  # a feed's bare image host
+                    st["image"] = st["lead_image"] = ""
             if kept:
                 sections.append((name, kept[:self.per_section]))
         return {"sections": sections}
@@ -109,6 +156,8 @@ class FeedReader(FeedFront):
         """The article's text elements: `body_selector`'s, else (or when it matches nothing, as on a page in
         another template) the page's main block of paragraphs."""
         blocks = soup.select(self.body_selector) if self.body_selector else []
+        if not blocks and self.chunked:
+            blocks = paragraph_chunks(soup)
         if not blocks:
             body, _ = main_text(copy.copy(soup))
             blocks = [body] if body is not None else []
@@ -123,6 +172,8 @@ class FeedReader(FeedFront):
         for selector in [*BODY_DROP, *SHARING, *self.body_drop]:
             for el in block.select(selector):  # inside the block only: select() doesn't match the block itself
                 el.decompose()
+        for a in block.select("a[href*=sub_confirmation]"):  # "Subscribe to <outlet> on YouTube"
+            (a.parent if a.parent is not block and a.parent.name in ("em", "i", "strong", "b", "span") else a).decompose()
         for img in block.find_all("img"):  # icons the page itself sizes tiny (section-title glyphs, logos)
             sizes = [int(v) for v in (img.get("width"), img.get("height")) if str(v or "").isdigit()]
             if sizes and max(sizes) <= 40:
@@ -153,14 +204,15 @@ class FeedReader(FeedFront):
         section = plain_text(section[0] if isinstance(section, list) and section else section)
         time_el = soup.find("time", datetime=True)
         title = plain_text(ld.get("headline") or meta.get("og:title")) or plain_text(str(soup.find("h1") or ""))
-        body = without_repeated_captions(without_title_heading(body, title))
+        image = ld_picture(ld) or (meta.get("og:image") or "")
+        body = without_lead_picture(without_repeated_captions(without_title_heading(body, title)), image)
         return {
             "title": title,
             "dek": dek_unless_repeated(plain_text(ld.get("description") or meta.get("og:description")), body),
             "byline": ld_people(ld) or plain_text(meta.get("author")),
             "published": parse_time(ld.get("datePublished") or meta.get("article:published_time")
                                     or (time_el["datetime"] if time_el else None)),
-            "image": ld_picture(ld) or (meta.get("og:image") or ""),
+            "image": image,
             "caption": "",
             "body": body,
             "source": final_url,
