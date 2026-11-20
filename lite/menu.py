@@ -11,7 +11,7 @@ import html
 import random
 from datetime import datetime, timezone
 
-from lite.core import ago, feed_switch, msn_switch, trend_href
+from lite.core import NEW_BADGE, ago, feed_switch, more_switch, msn_switch, trend_href
 
 esc = html.escape
 JUST_IN = 6
@@ -39,7 +39,7 @@ def random_story(stands):
     return random.choice(pool) if pool else None
 
 
-def render_menu(sites, stands, extras, msn_on, feed_on):
+def render_menu(sites, stands, extras, msn_on, feed_on, more_on=False):
     parts = []
 
     weather, markets = (extras or {}).get("weather"), (extras or {}).get("markets") or []
@@ -67,7 +67,8 @@ def render_menu(sites, stands, extras, msn_on, feed_on):
     for group, members in groups.items():
         parts.append(f'<details class="dgrp" open><summary>{esc(group)}<small>{len(members)}</small></summary><div class="dout">'
                      + "".join(f'<a href="{site.home}" data-home style="--c:{site.accent}" title="{esc(site.tagline)}">'
-                               f'<i aria-hidden="true"></i><span>{esc(site.name)}</span></a>' for site in members)
+                               f'<i aria-hidden="true"></i><span>{esc(site.name)}{NEW_BADGE if site.extra else ""}</span></a>'
+                               for site in members)
                      + "</div></details>")
     parts.append("</div>")
 
@@ -81,4 +82,8 @@ def render_menu(sites, stands, extras, msn_on, feed_on):
                  f'{msn_switch(msn_on)}{feed_switch(feed_on)}</div>'
                  '<p class="dnote">MSN: a grid of cards with a picture carousel. Feed: a row of stories per outlet. '
                  'Both off: the list of outlets.</p></div>')
+    parts.append('<div class="dsec"><h3>Beta</h3><div class="dswitches">'
+                 f'{more_switch(more_on)}</div>'
+                 '<p class="dnote">More outlets: 50 more news sites (ABC News, CBC, Wired, NASA, The Stranger and others), '
+                 'marked NEW, in the feed, the outlet list and search on this device.</p></div>')
     return "".join(parts)

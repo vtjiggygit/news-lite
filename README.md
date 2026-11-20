@@ -45,6 +45,33 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | KIRO 7 | `/kiro7/` | Arc Publishing JSON (`Fusion.globalContent`) | "Trending" |
 | FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
 
+**More outlets (beta, behind a switch)**: 50 more outlets added on 2026-11-19 (`MORE` in
+`lite/sites/__init__.py`), listed only on devices that turn on **More outlets** under Beta in the ☰ menu
+(`/more?on=1|0`, remembered in the `lite_more` cookie). Each joins the end of its group and is marked NEW in the
+outlet list. With the switch off, nothing lists them (landing page, feed, MSN, menu, search, random, /go/,
+"Also covering"), and their front pages redirect home. They still load in the background with the feed, so
+switching on is instant. To list them for everyone, set `"more_outlets_default": true` in settings.local.json and
+restart; a device can still switch them off.
+
+- News: ABC News, CBC, The Independent, France 24, ABC Australia, The Conversation, ProPublica, Semafor, Fox
+  News, The Indian Express, Hindustan Times, Scroll.in, Gulf News, The National
+- Tech: Wired, Mashable, ZDNET, Gizmodo, Android Authority, Android Central, MacRumors, AppleInsider, Windows
+  Central, BleepingComputer, TechRadar
+- Science: ScienceDaily, Phys.org, ScienceAlert, NASA, Smithsonian, New Atlas
+- Points & travel: Upgraded Points, Live and Let's Fly, Head for Points, Paddle Your Own Kanoo, Prince of
+  Travel, AwardWallet
+- Seattle: The Stranger, PubliCola, West Seattle Blog, Kirkland Reporter, Capitol Hill Seattle Blog
+- Sports: CBS Sports, Yahoo Sports, The Sporting News, Lookout Landing
+- Finance: Fox Business, Mint, Business Standard, Wolf Street
+
+Most are read with `lite/sites/reader.py` (front page from RSS feeds, articles from their pages); the others
+reuse the WordPress, Future plc (TechRadar, Android Central, Windows Central), Quintype (Gulf News) and Vox
+Media (Lookout Landing) readers. Stories a page marks as not free to read open on the outlet's site and drop
+off its front page. Considered and left out: Politico, Sky News, Times of Israel, Neowin, Benzinga, Arab News
+(they block automated requests); Vox, The Hindu, The Week, Economic Times, Scientific American, Skift, Fortune,
+CS Monitor (paywalled); CNN, USA Today, DW (feeds stale or broken); Time, Newsweek, ThePrint, Wccftech, The
+Urbanist (their certificate chains fail to verify from here); MarketWatch and Barron's (DataDome, like WSJ).
+
 Articles have a **Next ›** button and an **Up next** card that follow the outlet's front-page order.
 
 **Search** (the magnifier next to "News Lite") looks through the latest stories of every outlet, plus the
@@ -112,7 +139,9 @@ Left out everywhere:
   - the page layout, the landing page and the feed;
   - the PIN lock and the HTTP server.
 - `lite/sites/*.py`: the outlets. Shared bases are `wordpress.py` (WordPress REST API), `valnet.py`
-  (XDA, Android Police) and `seattle.py` (the three stations). The other outlets have one module each.
+  (XDA, Android Police) and `seattle.py` (the three stations). The other outlets have one module each, except
+  the 50 behind the More outlets switch: `more_news.py`, `more_tech.py` and `more_blogs.py`, most on the
+  feed-and-page reader in `reader.py`.
 
 ## Run locally
 

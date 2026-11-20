@@ -387,7 +387,7 @@ def clean_html(fragment, base, local_link, drop=(), junk_text=None, strip_text=N
             piece.replace_with(text)
 
     for el in root.find_all("p"):
-        if re.fullmatch(r"[*•·~\s]{3,}", el.get_text()) and not el.find("img"):
+        if re.fullmatch(r"[*•·~_–—\s-]{3,}", el.get_text()) and not el.find("img"):
             el.replace_with(soup.new_tag("hr"))  # "* * *" section breaks become a divider
             continue
         # WordPress blogs lay photos out as <p><img><br><i>caption</i></p>; make those real captions
@@ -434,6 +434,7 @@ class Site:
     accent = "#c1121f"  # accent colour (light mode); dark mode gets a lighter mix
     origin = ""         # "https://www.theguardian.com"
     group = "News"      # landing-page heading the outlet is listed under
+    extra = False       # True for the outlets behind the "More outlets" switch (lite/sites/__init__.py MORE)
     hidden = False      # True for readers that aren't outlets (the general reader): not listed, no feed or search
     opens_on_site = False  # True when the reader can't show its stories: a story link goes to the outlet's page
     search = None       # optional: search(query, page) -> {"stories": [story], "more": bool}
@@ -550,6 +551,8 @@ h1.hub{font-size:22px;margin:22px 0 14px}
 .outlet{display:flex;flex-direction:column;gap:3px;padding:13px 14px;border-radius:12px;background:var(--card);
   border-left:5px solid var(--c)}
 .outlet .o-name{font-size:17px;font-weight:700;line-height:1.25}
+.newb{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;background:var(--accent);color:#fff;
+  font:700 10px/17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.4px;vertical-align:3px}
 .outlet .o-tag{color:var(--muted);font-size:13px;line-height:1.35}
 @media (prefers-color-scheme:dark){.outlet{border-left-color:color-mix(in srgb,var(--c) 60%,#fff)}}
 .hubhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:12px}
@@ -895,8 +898,17 @@ def msn_switch(on):
             f'aria-checked="{"true" if on else "false"}" aria-label="{label}">MSN<i></i></a>')
 
 
+def more_switch(on):
+    label = "Stop listing the new outlets" if on else "List the new outlets"
+    return (f'<a class="switch{" on" if on else ""}" href="/more?on={0 if on else 1}" role="switch" '
+            f'aria-checked="{"true" if on else "false"}" aria-label="{label}">More outlets<i></i></a>')
+
+
 def switches(feed_on):
     return f'<span class="switches">{msn_switch(False)}{feed_switch(feed_on)}</span>'
+
+
+NEW_BADGE = '<em class="newb">NEW</em>'  # marks the outlets behind the "More outlets" switch
 
 
 def render_landing(sites):
@@ -908,7 +920,8 @@ def render_landing(sites):
     for group, members in groups.items():
         parts.append(f'<h2 class="grp">{esc(group)}</h2><nav class="outlets">')
         parts.extend(f'<a class="outlet" href="{s.home}" style="--c:{s.accent}">'
-                     f'<span class="o-name">{esc(s.name)}</span><span class="o-tag">{esc(s.tagline)}</span></a>'
+                     f'<span class="o-name">{esc(s.name)}{NEW_BADGE if s.extra else ""}</span>'
+                     f'<span class="o-tag">{esc(s.tagline)}</span></a>'
                      for s in members)
         parts.append("</nav>")
     return page_html(None, "News Lite", "".join(parts))
@@ -1350,6 +1363,7 @@ SETTINGS_FILE = os.path.join(ROOT, "settings.local.json")
 AUTH_COOKIE = "lite_auth"
 FEED_COOKIE = "lite_feed"       # "1" when the landing page shows the news feed
 MSN_COOKIE = "lite_msn"         # "1" when the home page uses the MSN-style layout (wins over the feed switch)
+MORE_COOKIE = "lite_more"       # "1"/"0": this device lists / doesn't list the outlets added 2026-11-19 (sites.MORE)
 AUTH_COOKIE_DAYS = 400          # the longest browsers will keep a cookie
 PIN_FAILS_PER_CLIENT = 5        # wrong PINs allowed from one address...
 PIN_FAILS_WINDOW = 15 * 60      # ...per this many seconds
@@ -1370,6 +1384,9 @@ def load_settings():
 
 
 _settings = load_settings()
+# The "More outlets" feature flag: whether devices that haven't flipped the switch list the outlets added on
+# 2026-11-19. Off until they're enabled for everyone ("more_outlets_default": true in settings.local.json).
+MORE_OUTLETS_DEFAULT = bool(_settings.get("more_outlets_default", False))
 PIN = str(os.environ.get("NEWS_LITE_PIN") or _settings.get("pin") or "")
 # The cookie holds a signature over the PIN, so changing the PIN signs every device out.
 AUTH_TOKEN = hmac.new(bytes.fromhex(_settings["cookie_key"]), f"news-lite-pin:{PIN}".encode(),
@@ -1417,15 +1434,18 @@ def make_handler(sites):
     by_slug = {site.slug: site for site in sites}
     every_site = sites
     sites = [site for site in sites if not site.hidden]  # listed outlets: landing page, feed, search
+    # Without the "More outlets" switch, only the original outlets are listed (the new ones still load in the
+    # background, so turning the switch on is instant and their first-seen times stay current).
+    usual_sites = sites if MORE_OUTLETS_DEFAULT else [site for site in sites if not site.extra]
     caches = {site.slug: Cache() for site in every_site}
     hub_cache = Cache()
 
     def next_site(link):
         return by_slug.get(link.lstrip("/").split("/", 1)[0])
 
-    def resolve_link(target):
-        """Where /go/<url> sends the reader: the reader page of the outlet that can show that article; the
-        article itself when it's on an outlet's site but isn't a page the reader shows; else None."""
+    def resolve_link(target, listed):
+        """Where /go/<url> sends the reader: the reader page of the outlet (of those `listed`) that can show that
+        article; the article itself when it's on an outlet's site but isn't a page the reader shows; else None."""
         target = urllib.parse.unquote(target) if target.startswith(("http%3A", "https%3A")) else target
         target = re.sub(r"^(https?):/+", r"\1://", target.strip())  # proxies may squash "//" in a path
         parts = urllib.parse.urlsplit(target)
@@ -1435,18 +1455,18 @@ def make_handler(sites):
         query = urllib.parse.urlencode([(k, v) for k, v in urllib.parse.parse_qsl(parts.query)
                                         if not (k.startswith("utm_") or k in (".tsrc", "tsrc", "ncid", "guccounter"))])
         clean = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
-        for site in sites:
+        for site in listed:
             if site.read_path(clean):
                 return site.local_link(clean)
         host = parts.hostname.lower().removeprefix("www.")
-        if any(urllib.parse.urlsplit(site.origin).hostname.lower().removeprefix("www.") == host for site in sites):
+        if any(urllib.parse.urlsplit(site.origin).hostname.lower().removeprefix("www.") == host for site in listed):
             return clean  # a page on an outlet's site that its reader doesn't show (a quote page, a hub): the original
         general = by_slug.get("web")
         return general.local_link(clean) if general and general.read_path(clean) else clean
 
     def outlet_link(url):
         """The reader link for an article a listed outlet handles, else None (for links inside general articles)."""
-        for site in sites:
+        for site in usual_sites:
             if site.read_path(url):
                 return site.local_link(url)
         return None
@@ -1511,7 +1531,8 @@ def make_handler(sites):
                     log("extras: %s failed: %r", name, exc)
             attempt("trends", lambda: {geo: extras_mod.google_trends(extras_fetcher, geo)
                                        for geo, _ in extras_mod.TREND_GEOS})
-            attempt("searches", lambda: extras_mod.trending_searches(new.get("trends") or {}, fronts))
+            usual = [(site, front) for site, front in fronts if site in usual_sites]  # counts match what most see
+            attempt("searches", lambda: extras_mod.trending_searches(new.get("trends") or {}, usual))
             attempt("weather", lambda: extras_mod.seattle_weather(extras_fetcher))
             attempt("markets", lambda: extras_mod.markets(extras_fetcher))
             hub_cache.put("extras", new)
@@ -1522,10 +1543,10 @@ def make_handler(sites):
         hit = hub_cache.peek("extras")
         return hit[1] if hit else {}
 
-    def coverage_for(site, title):
+    def coverage_for(site, title, listed):
         hit = hub_cache.peek("fronts")
         try:
-            return extras_mod.same_story(title, hit[1], site.slug) if hit else []
+            return extras_mod.same_story(title, [(s, f) for s, f in hit[1] if s in listed], site.slug) if hit else []
         except Exception as exc:
             log("coverage failed: %r", exc)
             return []
@@ -1553,19 +1574,23 @@ def make_handler(sites):
             return hit[1]
         return build_feed_now(max_wait=FEED_WAIT)
 
-    def feed_view(minutes):
-        """The feed as current_feed() gives it, with only stories from the last `minutes` when that's set."""
+    def feed_view(minutes, listed):
+        """The feed as current_feed() gives it, for the `listed` outlets, with only stories from the last `minutes`
+        when that's set."""
         stands, failed, fetched = current_feed()
+        failed = [site for site in failed if site in listed]
         hit = hub_cache.peek("fronts")
-        if not minutes or not hit:
-            return stands, failed, fetched
-        return build_newsstand(hit[1], fresh_mod.cutoff_for(minutes)), failed, fetched
+        if minutes and hit:
+            return (build_newsstand([(s, f) for s, f in hit[1] if s in listed], fresh_mod.cutoff_for(minutes)),
+                    failed, fetched)
+        return [(site, stories) for site, stories in stands if site in listed], failed, fetched
 
-    def search_all(query):
-        """{"items": [(site, story)], "slow": [outlets whose own search didn't answer in time]}."""
+    def search_all(query, listed):
+        """{"items": [(site, story)], "slow": [outlets whose own search didn't answer in time]}, over the `listed`
+        outlets."""
         words = search_words(query)
-        fronts = {site: pool.submit(load_front, site) for site in sites}
-        searches = {site: pool.submit(site.search, query, 1) for site in sites if site.search}
+        fronts = {site: pool.submit(load_front, site) for site in listed}
+        searches = {site: pool.submit(site.search, query, 1) for site in listed if site.search}
         done, _ = wait(list(fronts.values()) + list(searches.values()), timeout=SEARCH_WAIT)
         found = {}
 
@@ -1678,28 +1703,28 @@ def make_handler(sites):
                 return self.send_html(render_pin(safe_next(self.path)), 401)
             if path == "/":
                 # Not stored for long: the page changes when the feed or MSN switch is flipped.
-                minutes = self.fresh_minutes()
+                minutes, listed = self.fresh_minutes(), self.listed()
                 if self.cookie_on(MSN_COOKIE):
-                    return self.respond(None, lambda: msn_mod.render(sites, *feed_view(minutes), extras=current_extras(),
-                                                                     minutes=minutes),
+                    return self.respond(None, lambda: msn_mod.render(listed, *feed_view(minutes, listed),
+                                                                     extras=current_extras(), minutes=minutes),
                                         0, "Couldn't load the news. Pull to refresh.")
                 if not self.feed_on():
-                    return self.send_html(render_landing(sites))
-                return self.respond(None, lambda: render_feed(sites, *feed_view(minutes), extras=current_extras(),
-                                                              minutes=minutes), 0,
+                    return self.send_html(render_landing(listed))
+                return self.respond(None, lambda: render_feed(listed, *feed_view(minutes, listed),
+                                                              extras=current_extras(), minutes=minutes), 0,
                                     "Couldn't load the news feed. Pull to refresh.")
             if path == "/search":
                 return self.global_search(urllib.parse.parse_qs(url.query))
             if path == "/menu":
                 try:
-                    stands = feed_view(self.fresh_minutes())[0]
+                    stands = feed_view(self.fresh_minutes(), self.listed())[0]
                 except Exception:
                     stands = []
-                return self.send_html(menu_mod.render_menu(sites, stands, current_extras(), self.cookie_on(MSN_COOKIE),
-                                                           self.feed_on()))
+                return self.send_html(menu_mod.render_menu(self.listed(), stands, current_extras(),
+                                                           self.cookie_on(MSN_COOKIE), self.feed_on(), self.more_on()))
             if path == "/random":
                 try:
-                    st = menu_mod.random_story(feed_view(self.fresh_minutes())[0])
+                    st = menu_mod.random_story(feed_view(self.fresh_minutes(), self.listed())[0])
                 except Exception:
                     st = None
                 return self.redirect(st["link"] if st else "/")
@@ -1707,13 +1732,13 @@ def make_handler(sites):
                 # /go/<article URL> (or /go?url=...): open any article in the reader that handles its site.
                 target = self.path[len("/go/"):] if path.startswith("/go/") else \
                     urllib.parse.parse_qs(url.query).get("url", [""])[0]
-                link = resolve_link(target)
+                link = resolve_link(target, self.listed())
                 return self.redirect(link) if link else self.send_html(
                     render_error(None, "That isn't a web address News Lite can open."), 400)
-            if path in ("/feed", "/msn"):
+            if path in ("/feed", "/msn", "/more"):
                 on = urllib.parse.parse_qs(url.query).get("on", ["1"])[0] == "1"
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                name = FEED_COOKIE if path == "/feed" else MSN_COOKIE
+                name = {"/feed": FEED_COOKIE, "/msn": MSN_COOKIE, "/more": MORE_COOKIE}[path]
                 return self.send_body(b"", "text/plain", 303, extra_headers={
                     "Location": "/",
                     "Set-Cookie": f"{name}={int(on)}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
@@ -1734,8 +1759,8 @@ def make_handler(sites):
             site = by_slug.get(slug)
             if site is None:
                 return self.send_html(render_error(None, "Page not found."), 404)
-            if site.hidden and not rest.startswith("read/"):
-                return self.redirect("/")
+            if (site.hidden or (site.extra and not self.more_on())) and not rest.startswith("read/"):
+                return self.redirect("/")  # not listed here: the general reader, or a new outlet with the switch off
             if path == f"/{slug}":
                 return self.redirect(site.home)
             cache = caches[slug]
@@ -1764,12 +1789,12 @@ def make_handler(sites):
             if not a.get("image") and not site.hidden:
                 a = dict(a, image=self.listing_picture(site, source_path))
             return render_article(site, a, (self.feed_next if from_feed else self.up_next)(site, cache, source_path),
-                                  "/" if from_feed else None, coverage_for(site, a["title"]))
+                                  "/" if from_feed else None, coverage_for(site, a["title"], self.listed()))
 
         def listing_picture(self, site, source_path):
             """The picture the outlet's front page shows for this story (as last loaded), else ""."""
             hit = caches[site.slug].peek("front")
-            here = (site.local_link(site.origin + source_path) or "").rstrip("/")
+            here = (site.local_link(site.original(source_path)) or "").rstrip("/")
             for _, stories in ((hit[1]["front"]["sections"] if hit else None) or []):
                 for st in stories:
                     if st["link"].rstrip("/") == here:
@@ -1790,7 +1815,7 @@ def make_handler(sites):
                 sections = self.front_data(site, cache)["front"]["sections"]
             except Exception:
                 return None  # the article is still worth showing without it
-            here = site.local_link(site.origin + source_path)
+            here = site.local_link(site.original(source_path))
             order = [(name, st) for name, stories in sections for st in stories]
             for i, (_, st) in enumerate(order):
                 if st["link"] == here:
@@ -1799,6 +1824,19 @@ def make_handler(sites):
 
         def feed_on(self):
             return self.cookie_on(FEED_COOKIE)
+
+        def more_on(self):
+            """Whether this device lists the outlets added on 2026-11-19: its "More outlets" switch, else the default."""
+            cookies = http.cookies.SimpleCookie()
+            try:
+                cookies.load(self.headers.get("Cookie", ""))
+            except http.cookies.CookieError:
+                return MORE_OUTLETS_DEFAULT
+            morsel = cookies.get(MORE_COOKIE)
+            return morsel.value == "1" if morsel else MORE_OUTLETS_DEFAULT
+
+        def listed(self):
+            return sites if self.more_on() else usual_sites
 
         def fresh_minutes(self):
             """The picker's choice: only stories from the last this many minutes (0 = any time)."""
@@ -1823,12 +1861,13 @@ def make_handler(sites):
             """(outlet name, story) after this article on the home page as last shown: the next card in its
             row, after the last one the next outlet's first story."""
             try:
-                minutes = self.fresh_minutes()
+                minutes, listed = self.fresh_minutes(), self.listed()
                 hit = hub_cache.peek("feed")  # the page the reader saw, however old
-                stands = feed_view(minutes)[0] if minutes else (hit[1] if hit else current_feed())[0]
+                stands = (feed_view(minutes, listed)[0] if minutes or not hit
+                          else [(s, sts) for s, sts in hit[1][0] if s in listed])
             except Exception:
                 return None
-            here = site.local_link(site.origin + source_path)
+            here = site.local_link(site.original(source_path))
             order = [(stand_site, st) for stand_site, stories in stands for st in stories]
             for i, (_, st) in enumerate(order):
                 if st["link"] == here and i + 1 < len(order):
@@ -1838,10 +1877,12 @@ def make_handler(sites):
 
         def global_search(self, params):
             query = " ".join(params.get("q", [""])[0].replace("/", " ").split())[:80]
+            listed = self.listed()
             if not search_words(query):
-                return self.send_html(render_global_search(sites, query, extras=current_extras()))
-            self.respond(None, lambda: render_global_search(sites, query, hub_cache.get(
-                "search:" + " ".join(search_words(query)), FRONT_TTL, lambda: search_all(query)), current_extras()),
+                return self.send_html(render_global_search(listed, query, extras=current_extras()))
+            key = f"search:{len(listed)}:" + " ".join(search_words(query))  # with or without the new outlets
+            self.respond(None, lambda: render_global_search(listed, query, hub_cache.get(
+                key, FRONT_TTL, lambda: search_all(query, listed)), current_extras()),
                 300, "Search isn't working right now. Try again in a moment.")
 
         def search_page(self, site, cache, params):

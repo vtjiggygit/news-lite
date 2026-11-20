@@ -1,5 +1,8 @@
 """The outlets, in the order the landing page lists them (grouped by their `group`, in order of first appearance).
 
+The outlets in MORE (added 2026-11-19) are behind the "More outlets" switch: listed only on devices that turn it
+on (or everywhere once core.MORE_OUTLETS_DEFAULT is True). Each joins the end of its group.
+
 Not listed: Thrifty Traveler (since 2026-10-12 it answers automated requests with a bot challenge and has
 switched off its API and feed; its reader stays in wp_sites.py) and AP News (bot challenge throughout).
 """
@@ -36,7 +39,17 @@ from lite.sites.wp_sites import (BoardingArea, DoctorOfCredit, Electrek, Frequen
                                  NineToFiveGoogle, NineToFiveMac, PcWorld, Quanta, TechCrunch, TheHill,
                                  ViewFromTheWing, WallSt247)
 
-SITES = [
+from lite.sites.more_blogs import (AwardWallet, CapitolHillSeattle, HeadForPoints, KirklandReporter, LiveAndLetsFly,
+                                   Nasa, PrinceOfTravel, ProPublica, PubliCola, Pyok, ScienceAlert, TheStranger,
+                                   UpgradedPoints, WestSeattleBlog, WolfStreet, ZdNet)
+from lite.sites.more_news import (AbcAustralia, AbcNews, BusinessStandard, Cbc, CbsSports, Conversation, FoxBusiness,
+                                  FoxNews, France24, GulfNews, HindustanTimes, Independent, IndianExpress, Livemint,
+                                  LookoutLanding, Scroll, Semafor, SportingNews, TheNational, YahooSports)
+from lite.sites.more_tech import (AndroidAuthority, AndroidCentral, AppleInsider, BleepingComputer, Gizmodo, Mashable,
+                                  MacRumors, NewAtlas, PhysOrg, ScienceDaily, Smithsonian, TechRadar, WindowsCentral,
+                                  Wired)
+
+BASE = [
     # News
     TimesOfIndia, Guardian, Bbc, Npr, CbsNews, NbcNews, Ndtv, AlJazeera, KhaleejTimes, GulfTimes, Axios, TheHill, Wsj,
     # Tech
@@ -52,5 +65,29 @@ SITES = [
     Espn, FieldGulls,
     # Finance
     Cnbc, YahooFinance, Stocktwits, MotleyFool, TheStreet, Kiplinger, Trefis, WallSt247,
+]
+
+MORE = [
+    # News
+    AbcNews, Cbc, Independent, France24, AbcAustralia, Conversation, ProPublica, Semafor, FoxNews, IndianExpress,
+    HindustanTimes, Scroll, GulfNews, TheNational,
+    # Tech
+    Wired, Mashable, ZdNet, Gizmodo, AndroidAuthority, AndroidCentral, MacRumors, AppleInsider, WindowsCentral,
+    BleepingComputer, TechRadar,
+    # Science
+    ScienceDaily, PhysOrg, ScienceAlert, Nasa, Smithsonian, NewAtlas,
+    # Points & travel
+    UpgradedPoints, LiveAndLetsFly, HeadForPoints, Pyok, PrinceOfTravel, AwardWallet,
+    # Seattle
+    TheStranger, PubliCola, WestSeattleBlog, KirklandReporter, CapitolHillSeattle,
+    # Sports
+    CbsSports, YahooSports, SportingNews, LookoutLanding,
+    # Finance
+    FoxBusiness, Livemint, BusinessStandard, WolfStreet,
+]
+
+# Each group's outlets together (the feed draws a heading wherever the group changes), the original ones first.
+GROUPS = list(dict.fromkeys(site.group for site in BASE))
+SITES = sorted(BASE + MORE, key=lambda site: GROUPS.index(site.group)) + [
     Web,  # the general reader for /go/ links to sites without an outlet (not listed)
 ]

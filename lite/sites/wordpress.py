@@ -32,7 +32,7 @@ def featured(post, size="medium_large"):
 def first_category(post):
     for group in (post.get("_embedded") or {}).get("wp:term") or []:
         for term in group or []:
-            if term.get("taxonomy") == "category" and term.get("slug") != "uncategorized":
+            if isinstance(term, dict) and term.get("taxonomy") == "category" and term.get("slug") != "uncategorized":
                 return plain_text(term.get("name"))
     return ""
 

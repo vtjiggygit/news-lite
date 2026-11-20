@@ -26,11 +26,11 @@ def feed_items(xml):
     items = []
     for item in root.iter("item"):
         content = item.findtext("content:encoded", namespaces=NS) or ""
-        media = (item.find("media:content", NS) if item.find("media:content", NS) is not None
-                 else item.find("media:thumbnail", NS))
-        if media is None:
-            group = item.find("media:group", NS)
-            media = group.find("media:content", NS) if group is not None else None
+        # The first media element with a URL (Wired's feed has an empty <media:content/> before its thumbnail)
+        group = item.find("media:group", NS)
+        media = next((m for m in [*item.findall("media:content", NS), *item.findall("media:thumbnail", NS),
+                                  *(group.findall("media:content", NS) if group is not None else [])]
+                      if m.get("url")), None)
         enclosure = item.find("enclosure")
         image = ((media.get("url") if media is not None else "")
                  or (enclosure.get("url") if enclosure is not None and "image" in (enclosure.get("type") or "image") else "")
