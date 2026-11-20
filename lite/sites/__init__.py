@@ -3,7 +3,8 @@
 The outlets in MORE (added 2026-11-19) are behind the "More outlets" switch: listed only on devices that turn it
 on (or everywhere once core.MORE_OUTLETS_DEFAULT is True). Each joins the end of its group.
 
-Not listed: Thrifty Traveler (since 2026-10-12 it answers automated requests with a bot challenge and has
+Not listed: Phys.org (its reader is in more_tech.py; on 2026-11-20, after a day of testing, it started answering
+with 429 Too Many Requests and 403s, so Popular Science took its place), Thrifty Traveler (since 2026-10-12 it answers automated requests with a bot challenge and has
 switched off its API and feed; its reader stays in wp_sites.py) and AP News (bot challenge throughout).
 """
 
@@ -40,14 +41,13 @@ from lite.sites.wp_sites import (BoardingArea, DoctorOfCredit, Electrek, Frequen
                                  ViewFromTheWing, WallSt247)
 
 from lite.sites.more_blogs import (AwardWallet, CapitolHillSeattle, HeadForPoints, KirklandReporter, LiveAndLetsFly,
-                                   Nasa, PrinceOfTravel, ProPublica, PubliCola, Pyok, ScienceAlert, TheStranger,
-                                   UpgradedPoints, WestSeattleBlog, WolfStreet, ZdNet)
+                                   Nasa, PopularScience, PrinceOfTravel, ProPublica, PubliCola, Pyok, ScienceAlert,
+                                   TheStranger, UpgradedPoints, WestSeattleBlog, WolfStreet, ZdNet)
 from lite.sites.more_news import (AbcAustralia, AbcNews, BusinessStandard, Cbc, CbsSports, Conversation, FoxBusiness,
                                   FoxNews, France24, GulfNews, HindustanTimes, Independent, IndianExpress, Livemint,
                                   LookoutLanding, Scroll, Semafor, SportingNews, TheNational, YahooSports)
 from lite.sites.more_tech import (AndroidAuthority, AndroidCentral, AppleInsider, BleepingComputer, Gizmodo, Mashable,
-                                  MacRumors, NewAtlas, PhysOrg, ScienceDaily, Smithsonian, TechRadar, WindowsCentral,
-                                  Wired)
+                                  MacRumors, NewAtlas, ScienceDaily, Smithsonian, TechRadar, WindowsCentral, Wired)
 
 BASE = [
     # News
@@ -75,7 +75,7 @@ MORE = [
     Wired, Mashable, ZdNet, Gizmodo, AndroidAuthority, AndroidCentral, MacRumors, AppleInsider, WindowsCentral,
     BleepingComputer, TechRadar,
     # Science
-    ScienceDaily, PhysOrg, ScienceAlert, Nasa, Smithsonian, NewAtlas,
+    ScienceDaily, PopularScience, ScienceAlert, Nasa, Smithsonian, NewAtlas,
     # Points & travel
     UpgradedPoints, LiveAndLetsFly, HeadForPoints, Pyok, PrinceOfTravel, AwardWallet,
     # Seattle

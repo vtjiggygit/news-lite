@@ -1,6 +1,7 @@
 """Outlets added on 2026-11-19, behind the "More outlets" switch, that are WordPress sites (read through their
 REST API, lite/sites/wordpress.py) or blogs read with the feed-and-page reader (lite/sites/reader.py): ProPublica,
-ZDNet, ScienceAlert, NASA, the points-and-travel blogs, the Seattle neighborhood sites and Wolf Street."""
+ZDNet, ScienceAlert, Popular Science, NASA, the points-and-travel blogs, the Seattle neighborhood sites and Wolf
+Street."""
 
 import re
 
@@ -65,6 +66,22 @@ class ScienceAlert(MoreWordPress):
     origin = "https://www.sciencealert.com"
     group = "Science"
     junk_text = re.compile(r"(?i)^(?:the research has been published in|related:)")
+
+
+class PopularScience(MoreWordPress):
+    key = "popsci"
+    slug = "popsci"
+    name = "Popular Science"
+    brand = "Popular Science"
+    tagline = "Science, environment and technology"
+    accent = "#e4002b"
+    origin = "https://www.popsci.com"
+    group = "Science"
+    front_count = 40
+    # Sponsored posts and the /gear/ shopping and deal posts stay off the front page
+    front_skip = re.compile(DEALS.pattern + r"|/sponsored-content/|/gear/", re.I)
+    body_drop = ["[class*=product]", "[class*=affiliate]", "[class*=newsletter]", "[class*=related]"]
+    junk_text = re.compile(r"(?i)^(?:we may earn revenue from the products|get the popular science newsletter)")
 
 
 class Nasa(MoreWordPress):

@@ -57,7 +57,7 @@ restart; a device can still switch them off.
   News, The Indian Express, Hindustan Times, Scroll.in, Gulf News, The National
 - Tech: Wired, Mashable, ZDNET, Gizmodo, Android Authority, Android Central, MacRumors, AppleInsider, Windows
   Central, BleepingComputer, TechRadar
-- Science: ScienceDaily, Phys.org, ScienceAlert, NASA, Smithsonian, New Atlas
+- Science: ScienceDaily, Popular Science, ScienceAlert, NASA, Smithsonian, New Atlas
 - Points & travel: Upgraded Points, Live and Let's Fly, Head for Points, Paddle Your Own Kanoo, Prince of
   Travel, AwardWallet
 - Seattle: The Stranger, PubliCola, West Seattle Blog, Kirkland Reporter, Capitol Hill Seattle Blog
@@ -70,7 +70,8 @@ Media (Lookout Landing) readers. Stories a page marks as not free to read open o
 off its front page. Considered and left out: Politico, Sky News, Times of Israel, Neowin, Benzinga, Arab News
 (they block automated requests); Vox, The Hindu, The Week, Economic Times, Scientific American, Skift, Fortune,
 CS Monitor (paywalled); CNN, USA Today, DW (feeds stale or broken); Time, Newsweek, ThePrint, Wccftech, The
-Urbanist (their certificate chains fail to verify from here); MarketWatch and Barron's (DataDome, like WSJ).
+Urbanist (their certificate chains fail to verify from here); MarketWatch and Barron's (DataDome, like WSJ);
+Phys.org (rate-limited this address with 429s and 403s after a day of testing; its reader is kept, unlisted).
 
 Articles have a **Next ›** button and an **Up next** card that follow the outlet's front-page order.
 

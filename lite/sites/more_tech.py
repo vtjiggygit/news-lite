@@ -22,12 +22,14 @@ class Wired(FeedReader):
     group = "Tech"
     feeds = [("Latest", "https://www.wired.com/feed/rss")]
     article_path = re.compile(r"/story/[a-z0-9-]+/?")
-    front_skip = DEALS
+    # Deals, and the shopping guides ("best-...", "...-gifts-2026"), like CNET's "best X" roundups
+    front_skip = re.compile(DEALS.pattern + r"|/story/best-|gifts?-(?:for-|guide|\d{4})", re.I)
     body_selector = "div.body__inner-container"
     body_drop = ["[class*=newsletter]", "[class*=Newsletter]", "[class*=product-card]", "[class*=ProductCard]",
                  "[class*=affiliate]", "[class*=callout]", "[class*=related]", "[class*=Related]"]
     junk_text = re.compile(r"(?i)^(?:get (?:the|our) .* newsletter|if you buy something using links|"
-                           r"let us know what you think|you might also like|this is an edition of the)")
+                           r"let us know what you think|you might also like|this is an edition of the)|"
+                           r"power up with unlimited access to wired")
 
 
 class Mashable(FeedReader):
@@ -198,6 +200,7 @@ class ScienceDaily(FeedReader):
 
 
 class PhysOrg(FeedReader):
+    """Not listed (see lite/sites/__init__.py): it answered with 429s and 403s after a day of testing."""
     key = "physorg"
     slug = "physorg"
     name = "Phys.org"

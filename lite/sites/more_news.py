@@ -6,7 +6,7 @@ import re
 import urllib.parse
 
 from lite.sites.gulf import KhaleejTimes
-from lite.sites.reader import DEALS, FeedReader, without_repeated_captions
+from lite.sites.reader import FeedReader, without_repeated_captions
 from lite.sites.verge import FieldGulls
 
 # ------------------------------------------------------------------------------------------------ News
@@ -319,8 +319,11 @@ class YahooSports(FeedReader):
     feeds = [("Latest", "https://sports.yahoo.com/rss/")]
     article_path = re.compile(r"/(?:[a-z0-9-]+/)*(?:articles?|news)/[a-z0-9-]+-\d{6,}\.html")
     front_skip = re.compile(r"-odds-|betting|best-bets")
-    body_drop = ["[class*=sda]", "[class*=sdaContainer]", "[class*=caas-readmore]", "[class*=link-box]", "[class*=bet]"]
-    junk_text = re.compile(r"(?i)^(?:story continues|read more|this article originally appeared)")
+    body_drop = ["[class*=sda]", "[class*=sdaContainer]", "[class*=caas-readmore]", "[class*=link-box]", "[class*=bet]",
+                 "img[alt*=subscribe i]"]  # partners' "Click Above to Subscribe" banners
+    # ...and their sign-off promos ("— Enjoy free coverage ... with The Big Lead Newsletter —")
+    junk_text = re.compile(r"(?i)^(?:story continues|read more|this article originally appeared)|"
+                           r"enjoy free coverage of the top news|^click above to subscribe")
 
 
 class SportingNews(FeedReader):

@@ -14,7 +14,7 @@ import urllib.parse
 
 from bs4 import BeautifulSoup
 
-from lite.core import NotAnArticle, NotAvailable, clean_html, ld_json, parse_time, plain_text
+from lite.core import NotAvailable, clean_html, ld_json, parse_time, plain_text
 from lite.sites.newsrooms import FeedFront
 from lite.sites.web import BODY_DROP, main_text
 
@@ -191,15 +191,16 @@ class FeedReader(FeedFront):
         if str(ld.get("isAccessibleForFree")).lower() in PAID:
             self.paid.add(self.local_link(self.original(path)))
             host = urllib.parse.urlsplit(self.origin).netloc.removeprefix("www.")
-            raise NotAvailable(f"This {self.name} story is for subscribers, so it opens on {host}.")
+            raise NotAvailable(f"This story is for {host} subscribers, so it opens there.")
         meta = {(m.get("property") or m.get("name") or "").lower(): m.get("content") for m in soup.find_all("meta")}
         junk = self.junk_text and re.compile(  # the outlet's own boilerplate as well as the usual
             "|".join(p.pattern.replace("(?i)", "") for p in (JUNK, self.junk_text)), re.I)
         free = str(ld.get("isAccessibleForFree")).lower() in FREE
         body = "".join(clean_html(self.prepare(block, free), final_url, self.local_link, junk_text=junk or JUNK)
                        for block in self.text_blocks(soup))
-        if len(plain_text(body).split()) < self.min_words:
-            raise NotAnArticle(path)  # a video, gallery, live page or teaser
+        if len(plain_text(body).split()) < self.min_words:  # a video, gallery, live page or a breaking-news stub
+            host = urllib.parse.urlsplit(self.origin).netloc.removeprefix("www.")
+            raise NotAvailable(f"There's no story text on this page to show here, so it opens on {host}.")
         section = ld.get("articleSection")
         section = plain_text(section[0] if isinstance(section, list) and section else section)
         time_el = soup.find("time", datetime=True)
