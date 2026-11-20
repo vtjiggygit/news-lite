@@ -1434,9 +1434,11 @@ def make_handler(sites):
     by_slug = {site.slug: site for site in sites}
     every_site = sites
     sites = [site for site in sites if not site.hidden]  # listed outlets: landing page, feed, search
-    # Without the "More outlets" switch, only the original outlets are listed (the new ones still load in the
-    # background, so turning the switch on is instant and their first-seen times stay current).
-    usual_sites = sites if MORE_OUTLETS_DEFAULT else [site for site in sites if not site.extra]
+    # With the "More outlets" switch off, only the original outlets are listed (the new ones still load in the
+    # background, so turning the switch on is instant and their first-seen times stay current). `usual_sites` are
+    # those listed on a device that hasn't flipped the switch.
+    base_sites = [site for site in sites if not site.extra]
+    usual_sites = sites if MORE_OUTLETS_DEFAULT else base_sites
     caches = {site.slug: Cache() for site in every_site}
     hub_cache = Cache()
 
@@ -1836,7 +1838,7 @@ def make_handler(sites):
             return morsel.value == "1" if morsel else MORE_OUTLETS_DEFAULT
 
         def listed(self):
-            return sites if self.more_on() else usual_sites
+            return sites if self.more_on() else base_sites
 
         def fresh_minutes(self):
             """The picker's choice: only stories from the last this many minutes (0 = any time)."""
