@@ -34,12 +34,21 @@ ENGAGEMENT_PROMPT = re.compile(r"\s*What do you think (?:of|about) (?:this|the) 
                                r"(?:\s*Share your (?:thoughts|views)[^<.?!]*[.?!])?", re.I)
 
 
+# JavaScript's `undefined` as a value ("callback":undefined), which isn't JSON.
+JS_UNDEFINED = re.compile(r"(?<=[:,\[])\s*undefined(?=\s*[,}\]])")
+
+
 def app_state(page):
     """TOI pages embed their data as `window.App={...}`; pull out the `state` object."""
     i = page.find("window.App=")
     if i < 0:
         return {}
-    obj, _ = json.JSONDecoder().raw_decode(page, i + len("window.App="))
+    start = i + len("window.App=")
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(page, start)
+    except json.JSONDecodeError:
+        # Since 2026-11 TOI's ad settings in it carry `undefined` values; read those as null.
+        obj, _ = json.JSONDecoder().raw_decode(JS_UNDEFINED.sub("null", page[start:]))
     return obj.get("state") or {}
 
 
