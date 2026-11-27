@@ -1366,7 +1366,9 @@ def render_pin(next_path, message=""):
 SETTINGS_FILE = os.path.join(ROOT, "settings.local.json")
 AUTH_COOKIE = "lite_auth"
 FEED_COOKIE = "lite_feed"       # "1" when the landing page shows the news feed
-MSN_COOKIE = "lite_msn"         # "1" when the home page uses the MSN-style layout (wins over the feed switch)
+# "1"/"0": the home page uses / doesn't use the MSN-style layout (wins over the feed switch). It's on unless a
+# device turns it off. Renamed from lite_msn on 2026-11-27, when MSN became the default, so every device starts on it.
+MSN_COOKIE = "lite_layout_msn"
 MORE_COOKIE = "lite_more"       # "1"/"0": this device lists / doesn't list the outlets added 2026-11-19 (sites.MORE)
 AUTH_COOKIE_DAYS = 400          # the longest browsers will keep a cookie
 PIN_FAILS_PER_CLIENT = 5        # wrong PINs allowed from one address...
@@ -1391,6 +1393,8 @@ _settings = load_settings()
 # The "More outlets" feature flag: whether devices that haven't flipped the switch list the outlets added on
 # 2026-11-19. Off until they're enabled for everyone ("more_outlets_default": true in settings.local.json).
 MORE_OUTLETS_DEFAULT = bool(_settings.get("more_outlets_default", False))
+# Whether devices that haven't flipped the MSN switch get the MSN layout (the default since 2026-11-27).
+MSN_DEFAULT = bool(_settings.get("msn_default", True))
 PIN = str(os.environ.get("NEWS_LITE_PIN") or _settings.get("pin") or "")
 # The cookie holds a signature over the PIN, so changing the PIN signs every device out.
 AUTH_TOKEN = hmac.new(bytes.fromhex(_settings["cookie_key"]), f"news-lite-pin:{PIN}".encode(),
@@ -1499,6 +1503,7 @@ def make_handler(sites):
     from lite import extras as extras_mod  # here, not at the top: it imports this module
     from lite import menu as menu_mod
     from lite import msn as msn_mod
+    from lite import scores as scores_mod
     extras_fetcher = Fetcher()
     extras_lock = threading.Lock()
     refreshing = threading.Lock()
@@ -1508,6 +1513,7 @@ def make_handler(sites):
         sys.stderr.write("[%s] %s\n" % (time.strftime("%d/%b/%Y %H:%M:%S"), message % args))
 
     first_seen = fresh_mod.FirstSeen(os.path.join(ROOT, "first_seen.json"))
+    scores = scores_mod.Scores(Fetcher(per_minute=20), os.path.join(ROOT, "scores_state.json"), log)
 
     def front_data(site):
         return caches[site.slug].get("front", FRONT_TTL, lambda: {
@@ -1725,9 +1731,10 @@ def make_handler(sites):
             if path == "/":
                 # Not stored for long: the page changes when the feed or MSN switch is flipped.
                 minutes, listed = self.fresh_minutes(), self.listed()
-                if self.cookie_on(MSN_COOKIE):
+                if self.msn_on():
                     return self.respond(None, lambda: msn_mod.render(listed, *feed_view(minutes, listed),
-                                                                     extras=current_extras(), minutes=minutes),
+                                                                     extras=current_extras(), minutes=minutes,
+                                                                     scores=scores.snapshot()),
                                         0, "Couldn't load the news. Pull to refresh.")
                 if not self.feed_on():
                     return self.send_html(render_landing(listed))
@@ -1742,7 +1749,10 @@ def make_handler(sites):
                 except Exception:
                     stands = []
                 return self.send_html(menu_mod.render_menu(self.listed(), stands, current_extras(),
-                                                           self.cookie_on(MSN_COOKIE), self.feed_on(), self.more_on()))
+                                                           self.msn_on(), self.feed_on(), self.more_on()))
+            if path == "/scores":
+                # The MSN page's score cards, asked for every 30 s while a game is on.
+                return self.send_html(scores_mod.fragment(scores.snapshot()))
             if path == "/random":
                 try:
                     st = menu_mod.random_story(feed_view(self.fresh_minutes(), self.listed())[0])
@@ -1853,13 +1863,20 @@ def make_handler(sites):
 
         def more_on(self):
             """Whether this device lists the outlets added on 2026-11-19: its "More outlets" switch, else the default."""
+            return self.switch_on(MORE_COOKIE, MORE_OUTLETS_DEFAULT)
+
+        def msn_on(self):
+            """Whether the home page uses the MSN layout: this device's MSN switch, else the default (on)."""
+            return self.switch_on(MSN_COOKIE, MSN_DEFAULT)
+
+        def switch_on(self, name, default):
             cookies = http.cookies.SimpleCookie()
             try:
                 cookies.load(self.headers.get("Cookie", ""))
             except http.cookies.CookieError:
-                return MORE_OUTLETS_DEFAULT
-            morsel = cookies.get(MORE_COOKIE)
-            return morsel.value == "1" if morsel else MORE_OUTLETS_DEFAULT
+                return default
+            morsel = cookies.get(name)
+            return morsel.value == "1" if morsel else default
 
         def listed(self):
             return sites if self.more_on() else base_sites
@@ -1977,6 +1994,7 @@ def make_handler(sites):
                 self.wfile.write(data)
 
     Handler.keep_feed_warm = staticmethod(keep_feed_warm)
+    Handler.keep_scores = staticmethod(scores.run)
     return Handler
 
 
@@ -1993,6 +2011,7 @@ def serve(sites, host, port):
     handler = make_handler(sites)
     server = Server((host, port), handler)
     threading.Thread(target=handler.keep_feed_warm, daemon=True, name="feed-warmer").start()
+    threading.Thread(target=handler.keep_scores, daemon=True, name="scores").start()
     server.daemon_threads = True
     print(f"News Lite on http://{host}:{port}/ with {', '.join('/' + s.slug + '/' for s in sites)} "
           f"(PIN lock {'on' if PIN else 'OFF'})", flush=True)

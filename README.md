@@ -45,6 +45,21 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | KIRO 7 | `/kiro7/` | Arc Publishing JSON (`Fusion.globalContent`) | "Trending" |
 | FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
 
+**Home page (MSN layout, the default since 2026-11-27)**: an msn.com-style grid of cards (`lite/msn.py`).
+Devices that haven't touched the **MSN** switch get it; turning it off (`/msn?on=0`, remembered in the
+`lite_layout_msn` cookie, which replaced `lite_msn`) shows the outlet list or the news feed instead. To change
+the default for everyone, set `"msn_default": false` in settings.local.json and restart.
+
+**Live scores** (`lite/scores.py`): two cards on the MSN page, from ESPN's public JSON feeds.
+- **NFL**: this week's games from the NFL scoreboard: on now, then coming up, then finished. The Seahawks come
+  first among games on the same day.
+- **India cricket**: India's men's Tests, ODIs and T20Is from ESPN's cricket header feed. ESPN only keeps a day
+  or two there, so matches are remembered in `scores_state.json` (gitignored). Every 3 hours the series'
+  own scoreboard is read for the next match and the last result.
+- Scores are fetched in the background: every 30 s (cricket 60 s) while play is on and someone looked in the
+  last 10 minutes, else every 10 minutes. The page asks `/scores` for fresh cards every 30 s while play is on.
+- A card with play going on moves up to just after the picture carousel.
+
 **More outlets (beta, behind a switch)**: 50 more outlets added on 2026-11-19 (`MORE` in
 `lite/sites/__init__.py`), listed only on devices that turn on **More outlets** under Beta in the ☰ menu
 (`/more?on=1|0`, remembered in the `lite_more` cookie). Each joins the end of its group and is marked NEW in the

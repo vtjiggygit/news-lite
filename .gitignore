@@ -6,3 +6,5 @@ settings.local.json
 seattletimes-cookie.txt
 first_seen.json
 first_seen.json.tmp
+scores_state.json
+scores_state.json.tmp

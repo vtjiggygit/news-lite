@@ -6,7 +6,9 @@ background), so it makes no requests of its own.
 - "Top stories": headlines from the News outlets, three at a time;
 - picture cards from every outlet, taken in turns so no outlet crowds the page;
 - a headline card for each other topic (Tech, Seattle, Sports, …);
-- Trending searches, Markets and Seattle's weather where MSN has its ads and games.
+- Trending searches, Markets and Seattle's weather where MSN has its ads and games;
+- live scores (lite/scores.py): this week's NFL games and India's cricket. A card with a game on goes right
+  after the carousel.
 
 The outlets take turns in an order shuffled once per build (seeded with the build's time), so the page is stable
 between visits to the same build, and Back returns to the same place.
@@ -19,6 +21,7 @@ import urllib.parse
 from datetime import datetime
 
 from lite import fresh as fresh_mod
+from lite import scores as scores_mod
 from lite.core import FEED_MORE_JS, FEED_SUFFIX, HOME_JS, fresh_picker, msn_switch, page_html, trend_href, when_text
 
 GROUP_ICONS = {"News": "📰", "Tech": "💻", "Science": "🔭", "Points & travel": "✈️", "Seattle": "🌲",
@@ -257,18 +260,25 @@ def weather_html(extras):
             f'<span class="days">{"".join(days)}</span><span class="mnote">Forecast from the National Weather Service ›</span></a>')
 
 
-def render(sites, stands, failed, fetched, extras=None, minutes=0):
+def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None):
     picks = build(stands, int(fetched))
     cards = [card_html(site, st) for site, st in picks["cards"]]
     topics = [list_html(g, GROUP_ICONS.get(g, "🗞️"), items) for g, items in picks["topics"]]
+    nfl, cricket = scores_mod.nfl_card(scores), scores_mod.cricket_card(scores)
+    # Scores with a game on come right after the carousel; otherwise they sit among the first cards.
+    live = [c for c in (cricket, nfl) if scores_mod.is_live(c)]
+    later = [c for c in (nfl, cricket) if c and c not in live]
 
     items = []
     if picks["hero"]:
         items.append(hero_html(picks["hero"]))
+    items += live
     items += cards[:1]
     items.append(trending_html(extras))
+    items += later[:1]
     if picks["top"]:
         items.append(list_html("Top stories", "📰", picks["top"]))
+    items += later[1:]
     items += cards[1:3]
     items.append(markets_html(extras))
     items += cards[3:6]
@@ -286,7 +296,7 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0):
         grid += '<template id="feed-more">' + "".join(items[FIRST_ITEMS:]) + "</template>"
     today = datetime.now().strftime("%A, %B %d").replace(" 0", " ")
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    parts = [MSN_CSS, f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
+    parts = [MSN_CSS, scores_mod.SCORES_CSS, f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
              f'{fresh_picker(minutes, "/")}{msn_switch(True)}</span></div>',
              f'<div class="mgrid">{grid}</div><div id="feed-end"></div>']
     if failed:
@@ -294,7 +304,7 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0):
     if not stands:
         parts.append(f'<p class="err">Nothing from the last {fresh_mod.SHORT[minutes]}.</p>' if minutes else
                      '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(FEED_MORE_JS + HOME_JS + MSN_JS)
+    parts.append(FEED_MORE_JS + HOME_JS + MSN_JS + scores_mod.SCORES_JS)
     w = (extras or {}).get("weather")
     right = (f'<span class="mwx" title="{esc(w["words"])}">{w["icon"]} {w["temp"]}° <span>Seattle</span></span>' if w else "")
     return page_html(None, "News Lite", "".join(parts), right=right, layout="msn")
