@@ -1504,7 +1504,9 @@ def make_handler(sites):
     from lite import menu as menu_mod
     from lite import msn as msn_mod
     from lite import scores as scores_mod
+    from lite import scorecard as scorecard_mod
     extras_fetcher = Fetcher()
+    scorecard_fetcher = Fetcher(per_minute=30)
     extras_lock = threading.Lock()
     refreshing = threading.Lock()
     last_feed_visit = [0.0]
@@ -1753,6 +1755,17 @@ def make_handler(sites):
             if path == "/scores":
                 # The MSN page's score cards, asked for every 30 s while a game is on.
                 return self.send_html(scores_mod.fragment(scores.snapshot()))
+            card = re.fullmatch(r"/cricket/(\d{1,9})/(\d{1,12})", path)
+            if card:
+                # A lite scorecard for a cricket match (the India card links here). Finished matches are kept
+                # for 10 minutes; anything else for 30 s, since the page refetches every 30 s while play is on.
+                league, event = card.groups()
+                known = scores.match(f"cricket:{event}")
+                ttl = 600 if known and known.get("state") == "post" else 30
+                return self.respond(None, lambda: scorecard_mod.render(hub_cache.get(
+                    f"scorecard:{league}:{event}", ttl, lambda: scorecard_fetcher.json(
+                        scorecard_mod.SUMMARY_URL.format(league=league, event=event))), page_html, known), 0,
+                    "Couldn't load this scorecard right now.", original=(known or {}).get("link"))
             if path == "/random":
                 try:
                     st = menu_mod.random_story(feed_view(self.fresh_minutes(), self.listed())[0])

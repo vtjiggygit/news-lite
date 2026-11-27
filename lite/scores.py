@@ -246,6 +246,12 @@ class Scores:
             state = {}
         return {"matches": dict(state.get("matches") or {}), "series": dict(state.get("series") or {})}
 
+    def match(self, match_id):
+        """The remembered copy of one of India's matches ("cricket:<id>"), or None."""
+        with self.lock:
+            m = self.state["matches"].get(match_id)
+            return dict(m) if m else None
+
     def save(self):
         tmp = self.path + ".tmp"
         try:
@@ -439,6 +445,14 @@ def cricket_status(m, now):
     return f'<span class="st">{esc(day_label(m["start"], now))} {esc(clock_label(m["start"]))}</span>'
 
 
+def scorecard_href(m):
+    """News Lite's own scorecard page for the match (lite/scorecard.py), else ESPN's."""
+    event = m["id"].partition(":")[2]
+    if event.isdigit() and str(m.get("league") or "").isdigit():
+        return f'/cricket/{m["league"]}/{event}'
+    return m.get("link") or INDIA_FIXTURES
+
+
 def cricket_match_html(m, now):
     rows = []
     for t in m["teams"]:
@@ -451,8 +465,8 @@ def cricket_match_html(m, now):
                     f'<b class="sc{" yet" if not t["score"] else ""}">{esc(score)}</b></span>')
     note = m["summary"] if m["state"] != "pre" else " · ".join(x for x in (m["venue"],) if x)
     title = " · ".join(x for x in (m["title"], m["series"]) if x)
-    return (f'<a class="mk {m["state"]}" href="{esc(m["link"] or INDIA_FIXTURES)}" data-id="{esc(m["id"])}" '
-            f'rel="noopener noreferrer"><span class="mkh"><span class="mkt">{esc(title)}</span>{cricket_status(m, now)}</span>'
+    return (f'<a class="mk {m["state"]}" href="{esc(scorecard_href(m))}" data-id="{esc(m["id"])}">'
+            f'<span class="mkh"><span class="mkt">{esc(title)}</span>{cricket_status(m, now)}</span>'
             f'{"".join(rows)}{f"<span class=mks>{esc(note)}</span>" if note else ""}</a>')
 
 
