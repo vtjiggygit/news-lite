@@ -781,6 +781,10 @@ MANIFEST = {
                    "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
                   {"name": "Surprise me: a random story", "short_name": "Surprise me", "url": "/random",
                    "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]}],
+    # Once installed, News Lite is in the phone's Share menu: sharing a link from Chrome (or any app) opens
+    # /share?title=...&text=...&url=..., which sends it to /go/<link>.
+    "share_target": {"action": "/share", "method": "GET",
+                     "params": {"title": "title", "text": "text", "url": "url"}},
 }
 APP_FILES = {"/manifest.webmanifest": (json.dumps(MANIFEST).encode(), "application/manifest+json")}
 for _name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
@@ -1419,6 +1423,21 @@ def record_pin_failure(client):
             _pin_failures.setdefault(key, collections.deque()).append(now)
 
 
+SHARED_LINK = re.compile(r"https?://[^\s<>\"']+", re.I)
+SHARED_SAFE = ":/?#[]@!$&'()*+,;=%~"  # a shared link's own punctuation stays; spaces and non-ASCII are escaped
+
+
+def shared_link(params):
+    """The web address in what the Share menu sent: its url field, else the first link in its text or title
+    (Chrome on Android usually puts the page's address in text, after the page title)."""
+    for key in ("url", "text", "title"):
+        for value in params.get(key, []):
+            match = SHARED_LINK.search(value)
+            if match:
+                return match.group(0).rstrip(".,;:!?)]}»”’")
+    return None
+
+
 def safe_next(target):
     """Where to go after unlocking: only a path on this site (no open redirect, no header injection)."""
     return target if re.fullmatch(r"/(?![/\\])[^\x00-\x1f\x7f]*", target or "") else "/"
@@ -1730,6 +1749,11 @@ def make_handler(sites):
                 except Exception:
                     st = None
                 return self.redirect(st["link"] if st else "/")
+            if path == "/share":
+                # The phone's Share menu (MANIFEST's share_target): open the shared link in the reader.
+                link = shared_link(urllib.parse.parse_qs(url.query))
+                return self.redirect("/go/" + urllib.parse.quote(link, safe=SHARED_SAFE)) if link else self.send_html(
+                    render_error(None, "There was no web address in what was shared."), 400)
             if path.startswith("/go/") or path == "/go":
                 # /go/<article URL> (or /go?url=...): open any article in the reader that handles its site.
                 target = self.path[len("/go/"):] if path.startswith("/go/") else \

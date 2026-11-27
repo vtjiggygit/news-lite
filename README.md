@@ -170,6 +170,11 @@ that opens on its outlet's site (WSJ) shows over it with an ✕ back to News Lit
 without the PIN, because Chrome fetches them without cookies. Long-pressing the app icon offers Search and
 Surprise me.
 
+Once installed, News Lite is in the phone's **Share** menu: sharing a page from Chrome (or any app)
+opens `/share?title=&text=&url=` (the manifest's `share_target`), which takes the first web address in what
+was shared and sends it to `/go/<link>`. An app installed before this was added picks it up when Chrome
+refreshes the app (can take a day); uninstalling and reinstalling is immediate.
+
 ## Deployment on this PC
 
 - `start_news_lite.ps1` starts `server.py` on 127.0.0.1:5101 if nothing is listening there; the
