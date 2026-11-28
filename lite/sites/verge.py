@@ -1,12 +1,14 @@
 """The Verge. The front page comes from the Next.js data its homepage embeds; articles are read from their
 server-rendered pages. Recommendations are the article's "Related" box plus its "More in <section>" list."""
 
+import html
 import re
 import urllib.parse
 
 from bs4 import BeautifulSoup
 
-from lite.core import NotAnArticle, Site, clean_html, ld_json, link_stories, next_data, parse_time, plain_text, story
+from lite.core import (NotAnArticle, Site, clean_html, ld_json, link_stories, next_data, parse_time, plain_text,
+                       safe_url, srcset_pick, story)
 from lite.sites.feeds import feed_items
 
 ORIGIN = "https://www.theverge.com"
@@ -20,6 +22,7 @@ BODY_DROP = [".duet--article--related", "[class*=newsletter]", "[class*=ad-slot]
 JUNK = re.compile(r"(?i)^(?:related$|follow topics and authors|see all|"
                   r"this is .{0,40}, an? (?:weekly|daily) newsletter)")
 RELATED_LIMIT = 8
+esc = html.escape
 # Product cards: a deals roundup is almost all of these, and reviews have one or two. Their class names are
 # build hashes (gc3ws2…), so only the card's own duet-- name and its structure are relied on.
 PRODUCT_CARD = ".duet--article--product-card"
@@ -44,71 +47,89 @@ def direct_link(href):
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(kept), ""))
 
 
-def product_block(card, soup):
-    """A product card as plain article HTML: its picture, name, price, the Verge's words about it and the
-    shops selling it (direct links, no affiliate tracking)."""
-    box = soup.new_tag("div")
+def read_card(card, origin, local_link):
+    """A product card's parts: picture, name, prices, the Verge's words about it, and the shops selling it."""
     img = card.find("img")
+    image = ""
     if img:
-        figure = soup.new_tag("figure")
-        figure.append(img.extract())
-        box.append(figure)
+        image = srcset_pick(img.get("srcset"), 400) or img.get("src") or ""
+        image = re.sub(r"([?&])w=\d+", r"\g<1>w=400", urllib.parse.urljoin(origin, image))
     name = card.find(["h3", "h2", "h4"])
-    title = name.get_text(" ", strip=True) if name else ""
-    if title:
-        heading = soup.new_tag("h3")
-        heading.string = title
-        box.append(heading)
     prices = []
     holder = name.find_next_sibling() if name else None
     for span in holder.find_all("span") if holder else []:
         text = re.sub(r"\s+", "", span.get_text()).replace("%off", "% off")
         if PRICE.match(text) and text not in prices:
             prices.append(text)
-    if prices:
-        line = soup.new_tag("p")
-        strong = soup.new_tag("strong")
-        strong.string = prices[0]
-        line.append(strong)
-        rest = [p for p in prices[1:] if p.startswith("$")]
-        off = [p for p in prices[1:] if p.endswith("off")]
-        note = ", ".join(([f"was {rest[0]}"] if rest else []) + off[:1])
-        if note:
-            line.append(f" ({note})")
-        box.append(line)
-    for para in card.find_all("p"):
-        box.append(para.extract())
-    shops = [a for a in card.find_all("a", href=True) if BUY_LINK.match(a.get_text(" ", strip=True))]
-    if shops:
-        line = soup.new_tag("p")
-        for i, a in enumerate(shops):
-            if i:
-                line.append(" · ")
-            link = soup.new_tag("a", href=direct_link(a["href"]))
-            link.string = a.get_text(" ", strip=True)
-            line.append(link)
-        box.append(line)
-    return box
+    paras = "".join(str(x) for x in card.find_all("p"))
+    words = clean_html(paras, origin, local_link) if paras else ""
+    words = re.sub(r"</p>\s*<p>", " ", words)
+    words = re.sub(r"^<p>|</p>$", "", words.strip())
+    shops = [(a.get_text(" ", strip=True), direct_link(urllib.parse.urljoin(origin, a["href"])))
+             for a in card.find_all("a", href=True) if BUY_LINK.match(a.get_text(" ", strip=True))]
+    return {"name": name.get_text(" ", strip=True) if name else "", "image": image,
+            "price": next((x for x in prices if x.startswith("$")), ""),
+            "was": next((x for x in prices[1:] if x.startswith("$")), ""),
+            "off": next((x for x in prices if x.endswith("off")), ""), "words": words, "shops": shops}
 
 
-def unpack_products(container, soup):
-    """Turn product cards (and the deals grid holding them) into plain HTML before cleaning, which would
-    otherwise drop them with the shopping widgets."""
-    for grid in container.select(PRODUCT_GRID):
-        holder = soup.new_tag("div")
-        for card in grid.select(PRODUCT_CARD):
-            holder.append(card.extract())
-        grid.replace_with(holder)
+def deals_html(cards, first_id):
+    """A grid of deal cards like the Verge's own (two across on a phone): square picture, name, price with the
+    old one struck through, four lines of the write-up with "Read more", and a button per shop."""
+    out = []
+    for i, c in enumerate(cards):
+        if not c["name"]:
+            continue
+        img = (f'<img src="{esc(safe_url(c["image"]))}" alt="" loading="lazy">' if c["image"] else
+               '<span class="dnoimg"></span>')
+        price = "".join(x for x in (
+            f'<b>{esc(c["price"])}</b>' if c["price"] else "",
+            f' <s>{esc(c["was"])}</s>' if c["was"] else "",
+            f' <span class="off">{esc(c["off"])}</span>' if c["off"] else ""))
+        words = ""
+        if c["words"]:
+            plain = re.sub(r"<[^>]+>", "", c["words"])
+            if len(plain) > 110:
+                box = f"dm{first_id + i}"
+                words = (f'<input type="checkbox" id="{box}" class="dt"><p class="dd">{c["words"]}</p>'
+                         f'<label for="{box}" class="dm"></label>')
+            else:
+                words = f'<p class="dd">{c["words"]}</p>'
+        shops = "".join(f'<a href="{esc(safe_url(url))}" target="_blank" rel="noopener noreferrer">{esc(label)}</a>'
+                        for label, url in c["shops"])
+        out.append(f'<div class="deal">{img}<h3>{esc(c["name"])}</h3>'
+                   f'{f"<p class=dp>{price}</p>" if price else ""}{words}'
+                   f'{f"<div class=shops>{shops}</div>" if shops else ""}</div>')
+    one = " one" if len(out) == 1 else ""
+    return f'<div class="deals{one}">{"".join(out)}</div>' if out else ""
+
+
+def take_products(container, soup, origin, local_link):
+    """Swap product grids and cards for placeholders (cleaning would drop them with the shopping widgets) and
+    return each one's cards, for deals_html() to draw after cleaning."""
+    groups = []
+
+    def placeholder(cards):
+        groups.append(cards)
+        marker = soup.new_tag("p")
+        marker.string = f"@@deals{len(groups) - 1}@@"
+        return marker
+    for grid in container.select(PRODUCT_GRID):  # the filter buttons ("What are you looking for?") stay out
+        grid.replace_with(placeholder([read_card(c, origin, local_link) for c in grid.select(PRODUCT_CARD)]))
     for card in container.select(PRODUCT_CARD):
-        card.replace_with(product_block(card, soup))
+        card.replace_with(placeholder([read_card(card, origin, local_link)]))
+    return groups
 
 
-def post_image(node, width=400):
-    for holder in (node.get("promo") or {}, node.get("ledeMedia") or {}):
-        url = (((holder.get("image") or {}).get("thumbnails") or {}).get("horizontal") or {}).get("url")
-        if url:
-            return f"{url}&w={width}"
-    return ""
+def put_products(body, groups):
+    count = [0]
+
+    def draw(m):
+        cards = groups[int(m.group(1))]
+        start = count[0]
+        count[0] += len(cards)
+        return deals_html(cards, start)
+    return re.sub(r"<p>@@deals(\d+)@@</p>", draw, body)
 
 
 class Verge(Site):
@@ -165,7 +186,7 @@ class Verge(Site):
         if not ld or first is None:
             raise NotAnArticle(path)
         container = first.parent  # body paragraphs and photo blocks are siblings in one container
-        unpack_products(container, soup)
+        products = take_products(container, soup, self.origin, self.local_link)
         authors = ld.get("author") or []
         authors = [authors] if isinstance(authors, dict) else authors
         image = ld.get("image")
@@ -179,7 +200,8 @@ class Verge(Site):
             "published": parse_time(ld.get("datePublished")),
             "image": image if isinstance(image, str) and image.startswith("https://") else "",
             "caption": "",
-            "body": clean_html(container, self.origin, self.local_link, drop=BODY_DROP, junk_text=JUNK),
+            "body": put_products(clean_html(container, self.origin, self.local_link, drop=BODY_DROP,
+                                            junk_text=JUNK), products),
             "source": final_url,
             "kicker": plain_text(section[0] if isinstance(section, list) and section else section),
             "related": self.related(soup, path),

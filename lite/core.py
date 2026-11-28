@@ -698,6 +698,26 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
 .body hr{border:0;border-top:1px solid var(--line);margin:1.8em 30%}
 .body table{border-collapse:collapse;display:block;overflow-x:auto;font-size:15px;margin:1em 0}
 .body td,.body th{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}
+/* deal cards (the Verge's product grids): two across on a phone, like the original */
+.deals{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:26px 14px;margin:1.4em 0}
+.deals.one{grid-template-columns:minmax(0,260px)}
+.deal{display:flex;flex-direction:column;min-width:0}
+.body .deal img,.deal .dnoimg{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin:0;
+ background:var(--card)}
+.body .deal h3{font-size:16.5px;line-height:1.3;margin:10px 0 4px}
+.body .deal p{margin:0}
+.deal .dp{font-size:15.5px;margin-bottom:6px!important}
+.deal .dp s{color:var(--muted);font-size:14px}
+.deal .dp .off{color:var(--accent);font-size:14px;font-weight:700}
+.deal .dd{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.45}
+.deal .dt{display:none}
+.deal .dt:checked+.dd{display:block}
+.deal .dm{align-self:flex-start;margin-top:2px;color:var(--accent);font-size:14px;text-decoration:underline;cursor:pointer}
+.deal .dm::before{content:"Read more"}
+.deal .dt:checked~.dm::before{content:"Show less"}
+.deal .shops{display:flex;flex-direction:column;gap:7px;margin-top:auto;padding-top:12px}
+.body .deal .shops a{display:block;padding:9px 6px;border:1.5px solid var(--accent);border-radius:6px;color:var(--accent);
+ font-size:13px;font-weight:700;line-height:1.25;text-align:center;text-decoration:none;overflow-wrap:anywhere}
 .update{border-left:2px solid var(--accent);padding:0 0 2px 14px;margin:0 0 24px}
 .update .when{color:var(--accent);font-size:13px;font-weight:700}
 .body .update h3{font-size:18px;margin:.15em 0 .45em}
