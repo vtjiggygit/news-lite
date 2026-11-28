@@ -132,6 +132,14 @@ def put_products(body, groups):
     return re.sub(r"<p>@@deals(\d+)@@</p>", draw, body)
 
 
+def post_image(node, width=400):
+    for holder in (node.get("promo") or {}, node.get("ledeMedia") or {}):
+        url = (((holder.get("image") or {}).get("thumbnails") or {}).get("horizontal") or {}).get("url")
+        if url:
+            return f"{url}&w={width}"
+    return ""
+
+
 class Verge(Site):
     key = "verge"
     slug = "verge"
