@@ -15,6 +15,7 @@ import urllib.parse
 from bs4 import BeautifulSoup
 
 from lite.core import NotAvailable, clean_html, ld_json, parse_time, plain_text
+from lite.sites.feeds import get_page
 from lite.sites.newsrooms import FeedFront
 from lite.sites.web import BODY_DROP, main_text
 
@@ -185,7 +186,9 @@ class FeedReader(FeedFront):
         return block
 
     def article(self, path):
-        final_url, page = self.fetcher.get(self.original(path))
+        final_url, page = get_page(self, path, self.listed)
+        if final_url is None:
+            return page  # the outlet blocks us: its feed's summary
         soup = BeautifulSoup(page, "lxml")
         ld = ld_json(soup, ARTICLE_TYPES)
         if str(ld.get("isAccessibleForFree")).lower() in PAID:

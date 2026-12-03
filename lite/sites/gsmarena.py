@@ -4,6 +4,7 @@ lists under each article."""
 
 import re
 import urllib.parse
+from datetime import datetime, timezone
 
 from bs4 import BeautifulSoup
 
@@ -144,4 +145,7 @@ def _date(text):
               "november", "december"]
     if not m or m.group(2).lower() not in months:
         return None
-    return f"{m.group(3)}-{months.index(m.group(2).lower()) + 1:02d}-{int(m.group(1)):02d}T12:00:00+00:00"
+    when = f"{m.group(3)}-{months.index(m.group(2).lower()) + 1:02d}-{int(m.group(1)):02d}T12:00:00+00:00"
+    # GSMArena dates by its own (European) day, so today's noon UTC can still be hours ahead: leave such a story
+    # undated, and the front's first-seen time stands in for it.
+    return when if parse_time(when) <= datetime.now(timezone.utc) else None

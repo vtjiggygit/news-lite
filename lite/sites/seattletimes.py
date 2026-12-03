@@ -139,6 +139,8 @@ class SeattleTimes(Site):
         soup = BeautifulSoup(page, "lxml")
         body = soup.select_one("#article-content")
         if body is None or len(body.get_text(strip=True)) < 150:
+            if path in self.posts:  # a photo post or other page without story text: the feed's summary
+                return self.summary(path)
             raise NotAnArticle(path)
         meta = {(m.get("property") or m.get("name")): m.get("content") for m in soup.find_all("meta")}
         byline = soup.select_one(".article-byline")

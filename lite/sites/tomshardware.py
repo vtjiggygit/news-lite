@@ -91,13 +91,19 @@ class FuturePlc(Site):
             stories.append(st)
         return stories
 
+    @property
+    def paid(self):
+        """Links found to be Premium stories."""
+        return self.__dict__.setdefault("_paid", set())
+
     def front(self):
         soup = BeautifulSoup(self.fetcher.get(self.origin + "/")[1], "lxml")
         skip = soup.find_all(["nav", "footer"]) + soup.select("header.header, #main-nav, [class*=menu]")
         stories = self.cards(soup)
         if len(stories) < 8:  # a homepage without the usual cards
             stories = link_stories(soup.body or soup, self.local_link, skip=skip, base=self.origin)
-        stories = [st for st in stories if not self.off_front.search(st["link"].split("/read", 1)[1])]
+        stories = [st for st in stories if not self.off_front.search(st["link"].split("/read", 1)[1])
+                   and st["link"] not in self.paid]
         for st in stories:  # the card's topic label, else the section in the address
             st["kicker"] = st.get("kicker") or self.section_of(st["link"].split("/read", 1)[1])
         return {"sections": [(n, s) for n, s in (("Latest", stories[:25]), ("More stories", stories[25:])) if s]}
@@ -105,6 +111,7 @@ class FuturePlc(Site):
     def article(self, path):
         final_url, page = self.fetcher.get(self.origin + path)
         if re.search(r"isPremium\s*=\s*true", page):
+            self.paid.add(self.local_link(self.origin + path))  # kept off the front page from now on
             raise NotAvailable(f"This is a {self.name} Premium story, for paying members, so it opens on {self.name}.")
         soup = BeautifulSoup(page, "lxml")
         # Reviews describe the product instead of the article, so fall back to the page's meta tags.

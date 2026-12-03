@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from bs4 import BeautifulSoup
 
 from lite.core import NotAnArticle, Site, clean_html, ld_json, link_stories, parse_time, plain_text, story
-from lite.sites.feeds import feed_items
+from lite.sites.feeds import feed_items, get_page
 
 ARTICLE_TYPES = {"NewsArticle", "Article", "ReportageNewsArticle", "AnalysisNewsArticle", "BlogPosting"}
 
@@ -57,15 +57,21 @@ class FeedFront(Site):
             return parts.path
         return None
 
+    @property
+    def listed(self):
+        """Our link -> the feed item it came from, for blocked_summary()."""
+        return self.__dict__.setdefault("_listed", {})
+
     def front(self):
         sections, seen = [], set()
         for name, url in self.feeds:
             stories = []
             for item in feed_items(self.fetcher.get(url, accept="application/rss+xml, application/atom+xml, */*")[1]):
                 link = self.local_link(item["link"])
-                if not link or link in seen or not item["title"]:
-                    continue
+                if not link or link in seen or not item["title"] or item.get("premium"):
+                    continue  # (a subscriber story can't be read here)
                 seen.add(link)
+                self.listed[link] = item
                 st = story(item["title"], link, image=item["image"], summary=item["summary"],
                            published=item["published"], kicker=(item["categories"] or [""])[0])
                 st["lead_image"] = item["image"]
@@ -75,7 +81,9 @@ class FeedFront(Site):
         return {"sections": sections}
 
     def article(self, path):
-        final_url, page = self.fetcher.get(self.origin + path)
+        final_url, page = get_page(self, path, self.listed)
+        if final_url is None:
+            return page  # the outlet blocks us: its feed's summary
         soup = BeautifulSoup(page, "lxml")
         ld = ld_json(soup, ARTICLE_TYPES)
         blocks = soup.select(self.body_selector)

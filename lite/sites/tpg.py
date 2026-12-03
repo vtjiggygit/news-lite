@@ -23,7 +23,7 @@ FEED_TTL = 600
 ARTICLE_PATH = re.compile(r"(?:/[a-z0-9-]+){1,3}/?")
 # Credit-card review pages are affiliate product pages (and a different page type), not articles.
 NOT_ARTICLE_PREFIXES = ("/credit-cards/reviews/",)
-NOT_ARTICLE = {"oc", "apply", "author", "tag", "category", "topic", "search", "newsletters", "about", "privacy-policy",
+NOT_ARTICLE = {"lp", "oc", "apply", "author", "tag", "category", "topic", "search", "newsletters", "about", "privacy-policy",
                "terms-of-use", "contact", "careers", "points-valuations", "card-offers"}
 # Ad slots ("lg:hidden" boxes that say "Advertisement"), card-offer boxes (asides, dropped anyway) and CTAs.
 BODY_DROP = ['[class~="lg:hidden"]', "[class*=card-offer]", "[class*=cta]", "[class*=newsletter]"]
@@ -43,7 +43,9 @@ def section_of(path):
 
 def resized(src, width):
     """TPG's image CDN resizes on request; the originals are ~2400px."""
-    return f"{src.split('?')[0]}?width={width}" if src else ""
+    base = src.split("?")[0] if src else ""
+    # A bare "/_next/image" has no picture in it (the homepage gives one for its card-offer hub pages)
+    return f"{base}?width={width}" if base and not base.endswith("/_next/image") else ""
 
 
 class PointsGuy(Site):

@@ -1,14 +1,20 @@
 """NDTV, read from its server-rendered pages. Recommendations are the "Related Stories" box under each
-article. Videos and the sports site (sports.ndtv.com) link to the original."""
+article. Videos and the sports site (sports.ndtv.com) link to the original.
+
+NDTV's Akamai CDN sometimes answers this server's IP with 403 "Access Denied" (seen 2026-10-28 and 2026-12-02).
+Then the front comes from NDTV's openly served top-stories feed, and articles show that feed's summary."""
 
 import re
+import urllib.error
 import urllib.parse
 
 from bs4 import BeautifulSoup
 
-from lite.core import NotAnArticle, Site, clean_html, ld_json, link_stories, parse_time, plain_text
+from lite.core import NotAnArticle, Site, clean_html, ld_json, link_stories, parse_time, plain_text, story
+from lite.sites.feeds import BLOCKED, feed_items, get_page
 
 ORIGIN = "https://www.ndtv.com"
+FEED = "https://feeds.feedburner.com/ndtvnews-top-stories"
 # Articles: /<section>[/<subsection>]/<slug>-<numeric id>
 ARTICLE_PATH = re.compile(r"/(?!video/|videos/|webstories/|photos/)[a-z-]+(?:/[a-z-]+)?/[a-z0-9-]+-\d{6,}")
 BODY_DROP = ["[class*=RelTag]", "[class*=taboola]", "[class*=AdArSld]", "[class*=also-read]", "[class*=alsoread]",
@@ -67,16 +73,42 @@ class Ndtv(Site):
             return parts.path
         return None
 
+    @property
+    def listed(self):
+        """Our link -> its item in the top-stories feed (when the front came from it), for the summary fallback."""
+        return self.__dict__.setdefault("_listed", {})
+
     def front(self):
-        soup = BeautifulSoup(self.fetcher.get(ORIGIN + "/")[1], "lxml")
+        try:
+            page = self.fetcher.get(ORIGIN + "/")[1]
+        except urllib.error.HTTPError as exc:
+            if exc.code not in BLOCKED:
+                raise
+            return self.feed_front()
+        soup = BeautifulSoup(page, "lxml")
         skip = soup.find_all(["header", "nav", "footer"])
         stories = link_stories(soup.body or soup, self.local_link, skip=skip)
         for st in stories:
             st["kicker"] = st["link"].split("/read/", 1)[1].split("/")[0].replace("-news", "").replace("-", " ").title()
         return {"sections": [("Top stories", stories[:20]), ("More news", stories[20:80])]}
 
+    def feed_front(self):
+        stories = []
+        for item in feed_items(self.fetcher.get(FEED, accept="application/rss+xml, */*")[1]):
+            link = self.local_link(item["link"])
+            if not link or not item["title"] or any(st["link"] == link for st in stories):
+                continue
+            self.listed[link] = item
+            st = story(item["title"], link, image=item["image"], summary=item["summary"], published=item["published"],
+                       kicker=link.split("/read/", 1)[1].split("/")[0].replace("-news", "").replace("-", " ").title())
+            st["lead_image"] = item["image"]
+            stories.append(st)
+        return {"sections": [("Top stories", stories[:20]), ("More news", stories[20:80])]}
+
     def article(self, path):
-        final_url, page = self.fetcher.get(ORIGIN + path)
+        final_url, page = get_page(self, path, self.listed)
+        if final_url is None:
+            return page  # NDTV blocks us: the feed's summary
         soup = BeautifulSoup(page, "lxml")
         ld = ld_json(soup, {"NewsArticle", "Article"})
         body = None
