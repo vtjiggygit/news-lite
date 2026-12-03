@@ -64,22 +64,31 @@ class Slashdot(Site):
 
     def front(self):
         soup = BeautifulSoup(self.fetcher.get(ORIGIN + "/", headers=DESKTOP)[1], "lxml")
-        stories = []
+        stories, items = [], {}
         for item in soup.select("article.fhitem-story"):
             found = link_stories(item.select_one(".story-title") or item, self.local_link, min_title=8, base=ORIGIN)
             if not found:
                 continue
             st = found[0]
+            items[st["link"].split("/read", 1)[1]] = str(item)
             st["image"] = ""  # the only pictures are small topic icons
             text = item.select_one(".body .p")
             st["summary"] = plain_text(text.get_text(" ", strip=True))[:300] if text else ""
             st["kicker"] = dept(item)
             st["published"] = when(item)
             stories.append(st)
+        if items:
+            self.__dict__["_items"] = items
         return {"sections": [("Stories", stories)]} if stories else {"sections": []}
 
     def article(self, path):
-        final_url, page = self.fetcher.get(ORIGIN + path, headers=DESKTOP)
+        # The front page holds each story's whole summary, so a story listed there needs no request of its own
+        # (Slashdot answers bursts of story requests with 503s and timeouts).
+        cached = self.__dict__.get("_items", {}).get(path)
+        if cached:
+            final_url, page = ORIGIN + path, cached
+        else:
+            final_url, page = self.fetcher.get(ORIGIN + path, headers=DESKTOP)
         soup = BeautifulSoup(page, "lxml")
         item = soup.select_one("article.fhitem-story")
         text = item.select_one(".body .p") if item else None

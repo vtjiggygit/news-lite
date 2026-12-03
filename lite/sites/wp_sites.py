@@ -320,6 +320,10 @@ class GeekWire(WordPress):
     body_drop = ["[class*=newsletter]", "[class*=sponsor]", ".wp-block-buttons", "[class*=gw-ad]"]
     junk_text = re.compile(r"(?i)^(?:related:|subscribe to geekwire|sign up for)")
 
+    def __init__(self):
+        super().__init__()
+        self.fetcher.timeout = 45  # its API takes 10-30 s to find a post by slug
+
 
 class MyNorthwest(WordPress):
     key = "mynorthwest"

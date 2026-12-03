@@ -54,6 +54,8 @@ class NotAvailable(Exception):
 
 
 class Fetcher:
+    timeout = 20  # seconds; a site with a slow server can raise its own fetcher's
+
     def __init__(self, per_minute=UPSTREAM_PER_MINUTE):
         self.per_minute = per_minute
         self.times = collections.deque()
@@ -73,7 +75,7 @@ class Fetcher:
         req = urllib.request.Request(url, headers={
             "User-Agent": UA, "Accept": accept, "Accept-Encoding": "gzip", "Accept-Language": "en-US,en;q=0.9",
             **(headers or {})})
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
             data = r.read()
             if r.headers.get("Content-Encoding") == "gzip":
                 data = gzip.decompress(data)
@@ -1361,9 +1363,21 @@ def render_search(site, query, page=1, results=None):
     return page_html(site, f"{query} · Search" if query else "Search", "".join(parts), back=True, show_search=False)
 
 
-def render_error(site, message, original=None):
+def readable(site, link):
+    """Whether Next should go to this story: not one that opens on the outlet's own site (WSJ) and not one
+    already found to be for subscribers only."""
+    return not site.opens_on_site and link not in (getattr(site, "paid", None) or ())
+
+
+def render_error(site, message, original=None, up_next=None):
+    """An error page; for an article that can't be shown, `up_next` (section, story) keeps the Next chain going."""
     link = (f'<p><a class="orig" href="{html.escape(original)}" target="_blank" rel="noopener noreferrer">'
             f'Try the original page ↗</a></p>') if original else ""
+    if up_next:
+        section, nxt = up_next
+        link += (f'<a class="upnext" href="{html.escape(nxt["link"])}" onclick="{NEXT_JS}">'
+                 f'<span class="t"><small>Up next · {html.escape(section)}</small>{html.escape(nxt["title"])}</span>'
+                 f'<span class="arrow" aria-hidden="true">›</span></a>')
     title = f"{site.brand} Lite" if site else "News Lite"
     return page_html(site, title, f'<div class="err"><p>{html.escape(message)}</p>{link}</div>', back=True)
 
@@ -1848,7 +1862,8 @@ def make_handler(sites):
                 from_feed = url.query == FEED_SUFFIX[1:]
                 return self.respond(
                     site, lambda: self.article_page(site, cache, source_path, live, from_feed),
-                    30 if live else 600, "Couldn't load this article.", original)
+                    30 if live else 600, "Couldn't load this article.", original,
+                    lambda: (self.feed_next if from_feed else self.up_next)(site, cache, source_path))
             if rest == "/search" and site.search:
                 return self.search_page(site, cache, urllib.parse.parse_qs(url.query))
             self.send_html(render_error(site, "Page not found."), 404)
@@ -1888,7 +1903,7 @@ def make_handler(sites):
             order = [(name, st) for name, stories in sections for st in stories]
             for i, (_, st) in enumerate(order):
                 if st["link"] == here:
-                    return order[i + 1] if i + 1 < len(order) else None
+                    return next((x for x in order[i + 1:] if readable(site, x[1]["link"])), None)
             return None
 
         def feed_on(self):
@@ -1946,9 +1961,11 @@ def make_handler(sites):
             here = site.local_link(site.original(source_path))
             order = [(stand_site, st) for stand_site, stories in stands for st in stories]
             for i, (_, st) in enumerate(order):
-                if st["link"] == here and i + 1 < len(order):
-                    nxt_site, nxt = order[i + 1]
-                    return nxt_site.name, dict(nxt, link=nxt["link"] + FEED_SUFFIX)
+                if st["link"] == here:
+                    for nxt_site, nxt in order[i + 1:]:
+                        if readable(nxt_site, nxt["link"]):
+                            return nxt_site.name, dict(nxt, link=nxt["link"] + FEED_SUFFIX)
+                    return None
             return None
 
         def global_search(self, params):
@@ -1974,26 +1991,35 @@ def make_handler(sites):
                 f"s:{page}:{query.lower()}", FRONT_TTL, lambda: site.search(query, page))),
                 300, "Search isn't working right now. Try again in a moment.")
 
-        def respond(self, site, build, max_age, error, original=None):
+        def respond(self, site, build, max_age, error, original=None, next_of=None):
+            """`next_of`: for an article, a function giving its Up next, shown on the error page too so that a
+            story the reader can't show doesn't end the Next chain."""
+            def nxt():
+                try:
+                    return next_of() if next_of else None
+                except Exception:
+                    return None
             try:
                 body = build()
             except UpstreamBusy:
-                return self.send_html(render_error(site, "Too many requests right now. Try again in a minute."), 429)
+                return self.send_html(render_error(site, "Too many requests right now. Try again in a minute.",
+                                                   None, nxt()), 429)
             except NotAvailable as exc:
-                return self.send_html(render_error(site, str(exc), original), 404)
+                return self.send_html(render_error(site, str(exc), original, nxt()), 404)
             except NotAnArticle as exc:
                 self.log_error("%s: not an article (%s)", self.path, exc)
                 return self.send_html(render_error(
                     site, f"This link goes to a {site.name} topic or product page, which the reader doesn't show.",
-                    original), 404)
+                    original, nxt()), 404)
             except urllib.error.HTTPError as exc:
                 if exc.code in (404, 410):
-                    return self.send_html(render_error(site, "This story isn't available anymore.", original), 404)
+                    return self.send_html(render_error(site, "This story isn't available anymore.", original, nxt()),
+                                          404)
                 self.log_error("%s failed: %r", self.path, exc)
-                return self.send_html(render_error(site, error, original), 502)
+                return self.send_html(render_error(site, error, original, nxt()), 502)
             except Exception as exc:
                 self.log_error("%s failed: %r", self.path, exc)
-                return self.send_html(render_error(site, error, original), 502)
+                return self.send_html(render_error(site, error, original, nxt()), 502)
             self.send_html(body, max_age=max_age)
 
         def redirect(self, location):

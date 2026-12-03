@@ -100,8 +100,17 @@ class WordPress(Site):
         st["lead_image"] = featured(post)
         return st
 
+    @property
+    def recent(self):
+        """Slug -> post (content included) from the last front-page request, so opening a story from the front
+        doesn't need the API's slug lookup, which some sites answer slowly (GeekWire's takes 10-15 s)."""
+        return self.__dict__.setdefault("_recent", {})
+
     def front(self):
         posts = self.fetcher.json(f"{self.api}?per_page={self.front_count}&_embed={self.front_embed}")
+        recent = {p["slug"]: p for p in posts or [] if isinstance(p, dict) and p.get("slug") and p.get("content")}
+        if recent:
+            self.__dict__["_recent"] = recent
         stories = [st for st in map(self.post_story, posts)
                    if st and not (self.front_skip and self.front_skip.search(st["link"]))]
         return {"sections": [("Latest", stories)]}
@@ -116,7 +125,10 @@ class WordPress(Site):
 
     def article(self, path):
         slug = self.post_slug(path)
-        posts = self.fetcher.json(f"{self.api}?slug={urllib.parse.quote(slug)}&_embed=author,wp:featuredmedia,wp:term")
+        hit = self.recent.get(slug)
+        # (Only when the front request pulled in authors and categories too, so nothing is missing.)
+        posts = [hit] if hit and self.front_embed == "author,wp:featuredmedia,wp:term" else self.fetcher.json(
+            f"{self.api}?slug={urllib.parse.quote(slug)}&_embed=author,wp:featuredmedia,wp:term")
         if not posts:
             raise NotAnArticle(path)
         post = posts[0]
