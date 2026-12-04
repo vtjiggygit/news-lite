@@ -114,7 +114,20 @@ def img_tag(st, width, eager=False):
 
 # --------------------------------------------------------------------------- choosing the stories
 
-def fresh_hero(pool, now=None):
+def section_slug(group):
+    """"Points & travel" -> "points-travel": the section page's address, /section/<slug>."""
+    return re.sub(r"[^a-z0-9]+", "-", group.lower()).strip("-")
+
+
+def section_chips(groups, current=None):
+    """A row of buttons for the home page ("All") and each section's page."""
+    chips = [f'<a href="/"{" class=on" if not current else ""}>All</a>'] + [
+        f'<a href="/section/{section_slug(g)}"{" class=on" if g == current else ""}>'
+        f'<span aria-hidden="true">{GROUP_ICONS.get(g, "🗞️")}</span>{esc(g)}</a>' for g in groups]
+    return f'<nav class="msec" aria-label="Sections">{"".join(chips)}</nav>'
+
+
+def fresh_hero(pool, now=None, per_group=HERO_PER_GROUP):
     """The carousel's newest-first picks from `pool` ([(site, story)] newest first)."""
     now = now or time.time()
     for hours in HERO_WINDOWS:
@@ -123,7 +136,7 @@ def fresh_hero(pool, now=None):
             when, _ = fresh_mod.story_time(st)
             if not when or now - when.timestamp() > hours * 3600:
                 break
-            if (not picture(st) or site.slug in outlets or groups.get(site.group, 0) >= HERO_PER_GROUP
+            if (not picture(st) or site.slug in outlets or groups.get(site.group, 0) >= per_group
                     or (st.get("kicker") or "").lower() in ("deals", "sponsored")):
                 continue
             hero.append((site, st))
@@ -136,7 +149,7 @@ def fresh_hero(pool, now=None):
     return hero
 
 
-def build(stands, seed, pool=None):
+def build(stands, seed, pool=None, per_group=HERO_PER_GROUP):
     """stands: [(site, [story])] in landing-page order -> {"hero", "top", "cards", "topics": [(group, items)]},
     each item a (site, story). `pool`: every story newest first, for the carousel."""
     rng = random.Random(seed)
@@ -159,9 +172,10 @@ def build(stands, seed, pool=None):
                     return site, st
         return None
 
-    hero = fresh_hero(pool or [])
+    hero = fresh_hero(pool or [], per_group=per_group)
     used.update(st["link"] for _, st in hero)
-    hero += [item for item in (pick(g, True, HERO_DEPTH) for g in HERO_PATTERN[:HERO_SLIDES - len(hero)]) if item]
+    pattern = HERO_PATTERN if len(groups) > 1 else groups * HERO_SLIDES  # a section page: its own group only
+    hero += [item for item in (pick(g, True, HERO_DEPTH) for g in pattern[:HERO_SLIDES - len(hero)]) if item]
     top = [item for item in (pick("News") for _ in range(LIST_PAGE * LIST_PAGES)) if item]
 
     # Picture cards: every outlet in turn (one story per outlet per round), in a shuffled order.
@@ -230,7 +244,7 @@ def card_html(site, st):
             f'<span class="mx">{source_line(site, st)}<span class="t">{live(st)}{esc(st["title"])}</span>{kicker}</span></a>')
 
 
-def list_html(title, icon, items, see_all=None):
+def list_html(title, icon, items, see_all=None, title_href=None):
     pages = [items[i:i + LIST_PAGE] for i in range(0, len(items), LIST_PAGE)]
     body = "".join('<div class="mpage">' + "".join(
         f'<a class="mli" href="{href(st)}">{source_line(site, st)}<span class="t">{live(st)}{esc(st["title"])}</span></a>'
@@ -242,7 +256,8 @@ def list_html(title, icon, items, see_all=None):
         foot = (f'<div class="mfoot"><span class="mdots">{dots}</span>'
                 '<button type="button" class="mmore">More ›</button></div>')
     link = f'<a class="msee" href="{esc(see_all)}">See all ›</a>' if see_all else ""
-    return (f'<section class="mc mlist"><h2 class="mh"><span aria-hidden="true">{icon}</span>{esc(title)}{link}</h2>'
+    name = f'<a class="mhl" href="{esc(title_href)}">{esc(title)} ›</a>' if title_href else esc(title)
+    return (f'<section class="mc mlist"><h2 class="mh"><span aria-hidden="true">{icon}</span>{name}{link}</h2>'
             f'<div class="mpages">{body}</div>{foot}</section>')
 
 
@@ -293,16 +308,23 @@ def weather_html(extras):
             f'<span class="days">{"".join(days)}</span><span class="mnote">Forecast from the National Weather Service ›</span></a>')
 
 
-def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, fresh=None):
+def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, fresh=None, section=None):
     """`fresh`: {"latest": [(site, story)] newest first, "all": every story newest first, "newest": Unix time}
-    (lite/latest.py)."""
+    (lite/latest.py). `section`: a group's name for its own page (/section/<slug>), whose `stands` and `fresh`
+    hold only that group's outlets."""
     from lite import latest as latest_mod
     fresh = fresh or {}
-    picks = build(stands, int(fetched), fresh.get("all"))
+    groups = list(dict.fromkeys(site.group for site in sites))
+    if section:
+        extras = {"weather": (extras or {}).get("weather") if section == "Seattle" else None,
+                  "markets": (extras or {}).get("markets") if section == "Finance" else None}
+        scores = scores if section == "Sports" else None
+    picks = build(stands, int(fetched), fresh.get("all"), per_group=HERO_SLIDES if section else HERO_PER_GROUP)
     in_hero = {st["link"] for _, st in picks["hero"]}
     latest = [(site, st) for site, st in fresh.get("all") or [] if st["link"] not in in_hero][:latest_mod.LATEST_CARD]
     cards = [card_html(site, st) for site, st in picks["cards"]]
-    topics = [list_html(g, GROUP_ICONS.get(g, "🗞️"), items) for g, items in picks["topics"]]
+    topics = [list_html(g, GROUP_ICONS.get(g, "🗞️"), items, title_href=None if section else f"/section/{section_slug(g)}")
+              for g, items in picks["topics"]]
     nfl, cricket = scores_mod.nfl_card(scores), scores_mod.cricket_card(scores)
     # Scores with a game on come right after the carousel; otherwise they sit among the first cards.
     live = [c for c in (cricket, nfl) if scores_mod.is_live(c)]
@@ -312,10 +334,10 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
     if picks["hero"]:
         items.append(hero_html(picks["hero"]))
     if latest:
-        items.append(list_html("Latest", "🕒", latest, see_all="/latest"))
+        items.append(list_html("Latest", "🕒", latest, see_all=None if section else "/latest"))
     items += live
     items += cards[:1]
-    items.append(trending_html(extras))
+    items.append(trending_html(extras) if not section else "")
     items += later[:1]
     if picks["top"]:
         items.append(list_html("Top stories", "📰", picks["top"]))
@@ -337,8 +359,12 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
         grid += '<template id="feed-more">' + "".join(items[FIRST_ITEMS:]) + "</template>"
     today = datetime.now().strftime("%A, %B %d").replace(" 0", " ")
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    parts = [MSN_CSS, scores_mod.SCORES_CSS, latest_mod.LATEST_CSS, f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
-             f'{fresh_picker(minutes, "/")}{msn_switch(True)}</span></div>',
+    here = f"/section/{section_slug(section)}" if section else "/"
+    heading = (f'<h1 class="msh"><span aria-hidden="true">{GROUP_ICONS.get(section, "🗞️")}</span>{esc(section)}</h1>'
+               if section else "")
+    parts = [MSN_CSS, scores_mod.SCORES_CSS, latest_mod.LATEST_CSS, section_chips(groups, section), heading,
+             f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
+             f'{fresh_picker(minutes, here)}{"" if section else msn_switch(True)}</span></div>',
              f'<div class="mgrid">{grid}</div><div id="feed-end"></div>']
     if failed:
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
@@ -346,10 +372,12 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
         parts.append(f'<p class="err">Nothing from the last {fresh_mod.SHORT[minutes]}.</p>' if minutes else
                      '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
     parts.append(FEED_MORE_JS + HOME_JS + MSN_JS + scores_mod.SCORES_JS
-                 + latest_mod.NEW_PILL_JS.replace("__SINCE__", str(fresh.get("newest") or 0)))
+                 + latest_mod.NEW_PILL_JS.replace("__SINCE__", str(fresh.get("newest") or 0)
+                                                  + (f"+'&section={section_slug(section)}'" if section else "")))
     w = (extras or {}).get("weather")
     right = (f'<span class="mwx" title="{esc(w["words"])}">{w["icon"]} {w["temp"]}° <span>Seattle</span></span>' if w else "")
-    return page_html(None, "News Lite", "".join(parts), right=right, layout="msn")
+    title = f"{section} · News Lite" if section else "News Lite"
+    return page_html(None, title, "".join(parts), right=right, layout="msn")
 
 
 # --------------------------------------------------------------------------- style and behaviour
@@ -435,6 +463,12 @@ a.mcard:visited .t,.mli:visited .t{color:var(--muted)}
 .mdots{display:flex;gap:6px}
 .mdots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:var(--line);cursor:pointer}
 .mdots button.on{background:var(--muted)}
+.msec{display:flex;flex-wrap:wrap;gap:7px;padding:12px 2px 2px}
+.msec a{display:flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;background:var(--cardbg);
+ box-shadow:var(--shadow);font-size:14px;font-weight:600;color:var(--fg)}
+.msec a.on{background:var(--fg);color:var(--page)}
+.msh{display:flex;align-items:center;gap:10px;margin:14px 2px 0;font-size:26px}
+.mhl{color:inherit}.mhl:hover{text-decoration:underline}
 .msee{margin-left:auto;color:var(--accent);font-size:14px;font-weight:600}
 .mmore{border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:6px 0}
 /* trending, markets, weather */

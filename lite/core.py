@@ -536,6 +536,7 @@ body.menu-open{overflow:hidden}
   font-weight:700}
 .dgrp summary::-webkit-details-marker{display:none}
 .dgrp summary small{color:var(--muted);font-weight:400}
+.dgrp summary .dglink{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .dgrp summary::after{content:"▾";margin-left:auto;color:var(--muted)}
 .dgrp:not([open]) summary::after{content:"▸"}
 .dout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;padding:0 8px 6px}
@@ -1812,8 +1813,23 @@ def make_handler(sites):
                     stands = []
                 return self.send_html(menu_mod.render_menu(self.listed(), stands, current_extras(),
                                                            self.msn_on(), self.feed_on(), self.more_on()))
+            if path.startswith("/section/"):
+                # A section's own page: the MSN layout with only that group's outlets.
+                listed, minutes = self.listed(), self.fresh_minutes()
+                slug = path[len("/section/"):].strip("/")
+                group = next((s.group for s in listed if msn_mod.section_slug(s.group) == slug), None)
+                if not group:
+                    return self.send_html(render_error(None, "There's no such section."), 404)
+                members = [s for s in listed if s.group == group]
+                return self.respond(None, lambda: msn_mod.render(
+                    listed, *feed_view(minutes, members), extras=current_extras(), minutes=minutes,
+                    scores=scores.snapshot() if group == "Sports" else None,
+                    fresh=fresh_view(members, minutes), section=group), 0, "Couldn't load this section right now.")
             if path in ("/latest", "/newcount"):
                 listed, minutes = self.listed(), self.fresh_minutes()
+                slug = urllib.parse.parse_qs(url.query).get("section", [""])[0]
+                if slug:
+                    listed = [s for s in listed if msn_mod.section_slug(s.group) == slug] or listed
                 try:
                     current_feed()  # counts as a visit, and refreshes the feed when it's due
                 except Exception as exc:

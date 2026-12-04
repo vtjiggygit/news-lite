@@ -11,6 +11,7 @@ import html
 import random
 from datetime import datetime, timezone
 
+from lite.msn import section_slug
 from lite.core import NEW_BADGE, ago, feed_switch, more_switch, msn_switch, trend_href
 
 esc = html.escape
@@ -65,7 +66,8 @@ def render_menu(sites, stands, extras, msn_on, feed_on, more_on=False):
         groups.setdefault(site.group, []).append(site)
     parts.append(f'<div class="dsec"><h3>News sites · {len(sites)}</h3>')
     for group, members in groups.items():
-        parts.append(f'<details class="dgrp" open><summary>{esc(group)}<small>{len(members)}</small></summary><div class="dout">'
+        link = f'<a class="dglink" href="/section/{section_slug(group)}">{esc(group)} ›</a>'
+        parts.append(f'<details class="dgrp" open><summary>{link}<small>{len(members)}</small></summary><div class="dout">'
                      + "".join(f'<a href="{site.home}" data-home style="--c:{site.accent}" title="{esc(site.tagline)}">'
                                f'<i aria-hidden="true"></i><span>{esc(site.name)}{NEW_BADGE if site.extra else ""}</span></a>'
                                for site in members)
