@@ -1539,6 +1539,7 @@ def make_handler(sites):
     from lite import msn as msn_mod
     from lite import scores as scores_mod
     from lite import scorecard as scorecard_mod
+    from lite import latest as latest_mod
     extras_fetcher = Fetcher()
     scorecard_fetcher = Fetcher(per_minute=30)
     extras_lock = threading.Lock()
@@ -1549,6 +1550,7 @@ def make_handler(sites):
         sys.stderr.write("[%s] %s\n" % (time.strftime("%d/%b/%Y %H:%M:%S"), message % args))
 
     first_seen = fresh_mod.FirstSeen(os.path.join(ROOT, "first_seen.json"))
+    fast_lane = latest_mod.FastLane(sites, Fetcher(per_minute=30), log)
     scores = scores_mod.Scores(Fetcher(per_minute=20), os.path.join(ROOT, "scores_state.json"), log)
 
     def front_data(site):
@@ -1568,7 +1570,7 @@ def make_handler(sites):
         futures = [pool.submit(load_front, site) for site in sites]
         done, pending = wait(futures, timeout=max_wait)
         fronts = [(site, future.result()) for site, future in zip(sites, futures) if future in done]
-        ok = [(site, front) for site, front in fronts if front]
+        ok = [(site, fast_lane.merge(site, front)) for site, front in fronts if front]
         if not ok:
             raise RuntimeError("no outlet loaded")
         data = build_newsstand(ok), [site for site, front in fronts if not front], time.time()
@@ -1684,6 +1686,29 @@ def make_handler(sites):
                 add(site, st, max(match_score(st, words), 1) - rank * 0.01)
         return {"items": rank_results(found), "slow": slow}
 
+    def fresh_view(listed, minutes):
+        """The home page's "Latest" card, breaking news and the newest story's time (lite/latest.py)."""
+        hit = hub_cache.peek("fronts")
+        fronts = hit[1] if hit else []
+        try:
+            stories = latest_mod.newest(fronts, listed, fresh_mod.cutoff_for(minutes))
+            return {"latest": stories[:latest_mod.LATEST_CARD], "breaking": latest_mod.breaking(fronts, listed),
+                    "newest": latest_mod.when_ts(stories[0][1]) if stories else 0, "all": stories}
+        except Exception as exc:
+            log("latest failed: %r", exc)
+            return {}
+
+    def keep_fast_lane():
+        """Reads the fast outlets' RSS feeds every minute while the home page is in use; anything new rebuilds it."""
+        while True:
+            if time.time() - last_feed_visit[0] < FEED_WARM_WHILE_USED or not fast_lane.items:
+                try:
+                    if fast_lane.poll() and hub_cache.peek("fronts"):
+                        refresh_in_background()
+                except Exception as exc:
+                    log("fast lane failed: %r", exc)
+            time.sleep(latest_mod.FAST_EVERY)
+
     def keep_feed_warm():
         """Runs for the life of the server: builds the feed once at start, then keeps it fresh while in use, and
         reads the front pages now and then even when not, so undated stories' first-seen times stay close."""
@@ -1770,7 +1795,8 @@ def make_handler(sites):
                 if self.msn_on():
                     return self.respond(None, lambda: msn_mod.render(listed, *feed_view(minutes, listed),
                                                                      extras=current_extras(), minutes=minutes,
-                                                                     scores=scores.snapshot()),
+                                                                     scores=scores.snapshot(),
+                                                                     fresh=fresh_view(listed, minutes)),
                                         0, "Couldn't load the news. Pull to refresh.")
                 if not self.feed_on():
                     return self.send_html(render_landing(listed))
@@ -1786,6 +1812,26 @@ def make_handler(sites):
                     stands = []
                 return self.send_html(menu_mod.render_menu(self.listed(), stands, current_extras(),
                                                            self.msn_on(), self.feed_on(), self.more_on()))
+            if path in ("/latest", "/breaking", "/newcount"):
+                listed, minutes = self.listed(), self.fresh_minutes()
+                try:
+                    current_feed()  # counts as a visit, and refreshes the feed when it's due
+                except Exception as exc:
+                    log("feed for %s failed: %r", path, exc)
+                view = fresh_view(listed, minutes if path == "/latest" else 0)
+                if path == "/newcount":
+                    since = urllib.parse.parse_qs(url.query).get("since", ["0"])[0]
+                    try:
+                        since = float(since)
+                    except ValueError:
+                        since = 0
+                    hit = hub_cache.peek("fronts")
+                    n = latest_mod.count_newer(hit[1] if hit else [], listed, since) if since else 0
+                    return self.send_body(str(min(n, 99)).encode(), "text/plain; charset=utf-8")
+                if path == "/latest":
+                    return self.send_html(latest_mod.render_latest((view.get("all") or [])[:latest_mod.LATEST_PAGE],
+                                                                   minutes, view.get("newest")))
+                return self.send_html(latest_mod.render_breaking(view.get("breaking") or []))
             if path == "/scores":
                 # The MSN page's score cards, asked for every 30 s while a game is on.
                 return self.send_html(scores_mod.fragment(scores.snapshot()))
@@ -2054,6 +2100,7 @@ def make_handler(sites):
 
     Handler.keep_feed_warm = staticmethod(keep_feed_warm)
     Handler.keep_scores = staticmethod(scores.run)
+    Handler.keep_fast_lane = staticmethod(keep_fast_lane)
     return Handler
 
 
@@ -2071,6 +2118,7 @@ def serve(sites, host, port):
     server = Server((host, port), handler)
     threading.Thread(target=handler.keep_feed_warm, daemon=True, name="feed-warmer").start()
     threading.Thread(target=handler.keep_scores, daemon=True, name="scores").start()
+    threading.Thread(target=handler.keep_fast_lane, daemon=True, name="fast-lane").start()
     server.daemon_threads = True
     print(f"News Lite on http://{host}:{port}/ with {', '.join('/' + s.slug + '/' for s in sites)} "
           f"(PIN lock {'on' if PIN else 'OFF'})", flush=True)

@@ -198,7 +198,7 @@ def card_html(site, st):
             f'<span class="mx">{source_line(site, st)}<span class="t">{live(st)}{esc(st["title"])}</span>{kicker}</span></a>')
 
 
-def list_html(title, icon, items):
+def list_html(title, icon, items, see_all=None):
     pages = [items[i:i + LIST_PAGE] for i in range(0, len(items), LIST_PAGE)]
     body = "".join('<div class="mpage">' + "".join(
         f'<a class="mli" href="{href(st)}">{source_line(site, st)}<span class="t">{live(st)}{esc(st["title"])}</span></a>'
@@ -209,7 +209,8 @@ def list_html(title, icon, items):
                        for i in range(len(pages)))
         foot = (f'<div class="mfoot"><span class="mdots">{dots}</span>'
                 '<button type="button" class="mmore">More ›</button></div>')
-    return (f'<section class="mc mlist"><h2 class="mh"><span aria-hidden="true">{icon}</span>{esc(title)}</h2>'
+    link = f'<a class="msee" href="{esc(see_all)}">See all ›</a>' if see_all else ""
+    return (f'<section class="mc mlist"><h2 class="mh"><span aria-hidden="true">{icon}</span>{esc(title)}{link}</h2>'
             f'<div class="mpages">{body}</div>{foot}</section>')
 
 
@@ -260,7 +261,10 @@ def weather_html(extras):
             f'<span class="days">{"".join(days)}</span><span class="mnote">Forecast from the National Weather Service ›</span></a>')
 
 
-def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None):
+def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, fresh=None):
+    """`fresh`: {"latest": [(site, story)] newest first, "breaking": clusters, "newest": Unix time} (lite/latest.py)."""
+    from lite import latest as latest_mod
+    fresh = fresh or {}
     picks = build(stands, int(fetched))
     cards = [card_html(site, st) for site, st in picks["cards"]]
     topics = [list_html(g, GROUP_ICONS.get(g, "🗞️"), items) for g, items in picks["topics"]]
@@ -272,6 +276,8 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None):
     items = []
     if picks["hero"]:
         items.append(hero_html(picks["hero"]))
+    if fresh.get("latest"):
+        items.append(list_html("Latest", "🕒", fresh["latest"], see_all="/latest"))
     items += live
     items += cards[:1]
     items.append(trending_html(extras))
@@ -296,7 +302,7 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None):
         grid += '<template id="feed-more">' + "".join(items[FIRST_ITEMS:]) + "</template>"
     today = datetime.now().strftime("%A, %B %d").replace(" 0", " ")
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    parts = [MSN_CSS, scores_mod.SCORES_CSS, f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
+    parts = [MSN_CSS, scores_mod.SCORES_CSS, latest_mod.LATEST_CSS, latest_mod.breaking_bar(fresh.get("breaking")), f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
              f'{fresh_picker(minutes, "/")}{msn_switch(True)}</span></div>',
              f'<div class="mgrid">{grid}</div><div id="feed-end"></div>']
     if failed:
@@ -304,7 +310,8 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None):
     if not stands:
         parts.append(f'<p class="err">Nothing from the last {fresh_mod.SHORT[minutes]}.</p>' if minutes else
                      '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(FEED_MORE_JS + HOME_JS + MSN_JS + scores_mod.SCORES_JS)
+    parts.append(FEED_MORE_JS + HOME_JS + MSN_JS + scores_mod.SCORES_JS
+                 + latest_mod.NEW_PILL_JS.replace("__SINCE__", str(fresh.get("newest") or 0)))
     w = (extras or {}).get("weather")
     right = (f'<span class="mwx" title="{esc(w["words"])}">{w["icon"]} {w["temp"]}° <span>Seattle</span></span>' if w else "")
     return page_html(None, "News Lite", "".join(parts), right=right, layout="msn")
@@ -393,6 +400,7 @@ a.mcard:visited .t,.mli:visited .t{color:var(--muted)}
 .mdots{display:flex;gap:6px}
 .mdots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:var(--line);cursor:pointer}
 .mdots button.on{background:var(--muted)}
+.msee{margin-left:auto;color:var(--accent);font-size:14px;font-weight:600}
 .mmore{border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:6px 0}
 /* trending, markets, weather */
 .mtrend ol{list-style:none;margin:0;padding:2px 18px 0;flex:1;min-height:0;overflow:hidden}
