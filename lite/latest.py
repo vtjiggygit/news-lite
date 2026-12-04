@@ -1,10 +1,9 @@
-"""Fresher news (2026-12-03; a breaking-news bar was tried and removed the same day as distracting):
+"""Fresher news (2026-12-03; a breaking-news bar and a "↑ N new stories" pill were tried and removed the same day):
 
 - newest(): every story on every listed outlet's front page, newest first (published time, else first-seen);
   drawn as the "Latest" card on the home page and the full /latest page.
 - FastLane: the RSS feeds of the fast-moving outlets are read every minute; stories newer than their front
   page's last read join that front as "Just in" until the front page catches up.
-- NEW_PILL_JS: the home page asks /newcount every minute while it's on screen and shows "↑ N new stories".
 """
 
 import html
@@ -61,10 +60,6 @@ def newest(fronts, listed, cutoff=None, limit=None, now=None):
                 found.append((ts, site, st))
     found.sort(key=lambda x: -x[0])
     return [(site, st) for _, site, st in found[:limit]]
-
-
-def count_newer(fronts, listed, since):
-    return sum(1 for _, st in newest(fronts, listed) if (when_ts(st) or 0) > since)
 
 
 # --------------------------------------------------------------------------- the fast lane
@@ -130,35 +125,16 @@ class FastLane:
 
 # --------------------------------------------------------------------------- drawing
 
-def render_latest(items, minutes, newest_ts):
+def render_latest(items, minutes):
     parts = [LATEST_CSS, '<h1 class="lh">Latest</h1>', fresh_bar(minutes, "/latest"),
              '<p class="lnote">The newest stories from every outlet, newest first.</p>']
     if not items:
         parts.append('<p class="err">Nothing yet. Pull to refresh.</p>')
     parts.append('<div class="llist">' + "".join(feed_item(site, st) for site, st in items) + "</div>")
-    parts.append(NEW_PILL_JS.replace("__SINCE__", str(newest_ts or 0)))
     return page_html(None, "Latest · News Lite", "".join(parts), back=True, back_to="/")
 
 
 LATEST_CSS = """<style>
 .lh{font-size:24px;margin:16px 0 6px}
 .lnote{color:var(--muted);font-size:14px;margin:4px 0 10px}
-.newpill{position:fixed;left:50%;top:64px;z-index:50;transform:translateX(-50%);padding:9px 16px;border:0;border-radius:20px;
- background:var(--accent);color:#fff;font:600 14.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
- box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer}
-.newpill[hidden]{display:none}
 </style>"""
-
-# Every minute while the page is on screen, ask how many stories are newer than the newest one on it; when
-# there are some, show a pill that scrolls to the top and reloads.
-NEW_PILL_JS = """<button type="button" class="newpill" hidden></button><script>(function(){
-var since=__SINCE__,pill=document.querySelector('.newpill'),busy=false;
-function check(){if(busy||!since||document.visibilityState!=='visible')return;busy=true;
- fetch('/newcount?since='+since,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.text():'0'})
- .then(function(t){var n=parseInt(t,10)||0;if(n>0){pill.textContent='↑ '+(n>=99?'99+':n)+' new '+(n==1?'story':'stories');pill.hidden=false}})
- .catch(function(){}).then(function(){busy=false})}
-pill.addEventListener('click',function(){pill.hidden=true;scrollTo(0,0);location.reload()});
-setInterval(check,60000);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')check()});
-addEventListener('pageshow',function(e){if(e.persisted)check()});
-})()</script>"""

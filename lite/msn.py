@@ -371,9 +371,7 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
     if not stands:
         parts.append(f'<p class="err">Nothing from the last {fresh_mod.SHORT[minutes]}.</p>' if minutes else
                      '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(FEED_MORE_JS + HOME_JS + MSN_JS + scores_mod.SCORES_JS
-                 + latest_mod.NEW_PILL_JS.replace("__SINCE__", str(fresh.get("newest") or 0)
-                                                  + (f"+'&section={section_slug(section)}'" if section else "")))
+    parts.append(FEED_MORE_JS + HOME_JS + MSN_JS + scores_mod.SCORES_JS)
     w = (extras or {}).get("weather")
     right = (f'<span class="mwx" title="{esc(w["words"])}">{w["icon"]} {w["temp"]}° <span>Seattle</span></span>' if w else "")
     title = f"{section} · News Lite" if section else "News Lite"

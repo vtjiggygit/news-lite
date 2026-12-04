@@ -1825,28 +1825,14 @@ def make_handler(sites):
                     listed, *feed_view(minutes, members), extras=current_extras(), minutes=minutes,
                     scores=scores.snapshot() if group == "Sports" else None,
                     fresh=fresh_view(members, minutes), section=group), 0, "Couldn't load this section right now.")
-            if path in ("/latest", "/newcount"):
+            if path == "/latest":
                 listed, minutes = self.listed(), self.fresh_minutes()
-                slug = urllib.parse.parse_qs(url.query).get("section", [""])[0]
-                if slug:
-                    listed = [s for s in listed if msn_mod.section_slug(s.group) == slug] or listed
                 try:
                     current_feed()  # counts as a visit, and refreshes the feed when it's due
                 except Exception as exc:
                     log("feed for %s failed: %r", path, exc)
-                view = fresh_view(listed, minutes if path == "/latest" else 0)
-                if path == "/newcount":
-                    since = urllib.parse.parse_qs(url.query).get("since", ["0"])[0]
-                    try:
-                        since = float(since)
-                    except ValueError:
-                        since = 0
-                    hit = hub_cache.peek("fronts")
-                    n = latest_mod.count_newer(hit[1] if hit else [], listed, since) if since else 0
-                    return self.send_body(str(min(n, 99)).encode(), "text/plain; charset=utf-8")
-                if path == "/latest":
-                    return self.send_html(latest_mod.render_latest((view.get("all") or [])[:latest_mod.LATEST_PAGE],
-                                                                   minutes, view.get("newest")))
+                view = fresh_view(listed, minutes)
+                return self.send_html(latest_mod.render_latest((view.get("all") or [])[:latest_mod.LATEST_PAGE], minutes))
             if path == "/scores":
                 # The MSN page's score cards, asked for every 30 s while a game is on.
                 return self.send_html(scores_mod.fragment(scores.snapshot()))
