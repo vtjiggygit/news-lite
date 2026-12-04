@@ -1687,12 +1687,12 @@ def make_handler(sites):
         return {"items": rank_results(found), "slow": slow}
 
     def fresh_view(listed, minutes):
-        """The home page's "Latest" card, breaking news and the newest story's time (lite/latest.py)."""
+        """The home page's "Latest" card and carousel pool, and the newest story's time (lite/latest.py)."""
         hit = hub_cache.peek("fronts")
         fronts = hit[1] if hit else []
         try:
             stories = latest_mod.newest(fronts, listed, fresh_mod.cutoff_for(minutes))
-            return {"latest": stories[:latest_mod.LATEST_CARD], "breaking": latest_mod.breaking(fronts, listed),
+            return {"latest": stories[:latest_mod.LATEST_CARD],
                     "newest": latest_mod.when_ts(stories[0][1]) if stories else 0, "all": stories}
         except Exception as exc:
             log("latest failed: %r", exc)
@@ -1812,7 +1812,7 @@ def make_handler(sites):
                     stands = []
                 return self.send_html(menu_mod.render_menu(self.listed(), stands, current_extras(),
                                                            self.msn_on(), self.feed_on(), self.more_on()))
-            if path in ("/latest", "/breaking", "/newcount"):
+            if path in ("/latest", "/newcount"):
                 listed, minutes = self.listed(), self.fresh_minutes()
                 try:
                     current_feed()  # counts as a visit, and refreshes the feed when it's due
@@ -1831,7 +1831,6 @@ def make_handler(sites):
                 if path == "/latest":
                     return self.send_html(latest_mod.render_latest((view.get("all") or [])[:latest_mod.LATEST_PAGE],
                                                                    minutes, view.get("newest")))
-                return self.send_html(latest_mod.render_breaking(view.get("breaking") or []))
             if path == "/scores":
                 # The MSN page's score cards, asked for every 30 s while a game is on.
                 return self.send_html(scores_mod.fragment(scores.snapshot()))

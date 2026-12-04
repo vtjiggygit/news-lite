@@ -17,6 +17,7 @@ between visits to the same build, and Back returns to the same place.
 import html
 import random
 import re
+import time
 import urllib.parse
 from datetime import datetime
 
@@ -29,6 +30,13 @@ GROUP_ICONS = {"News": "📰", "Tech": "💻", "Science": "🔭", "Points & trav
 HERO_PATTERN = ["News", "Seattle", "Tech", "News", "Sports", "Science", "News", "Finance", "Tech",
                 "Points & travel", "News", "Seattle"]
 HERO_DEPTH = 3       # carousel stories come from the top three of an outlet's front page
+# Freshness first (2026-12-03): the carousel is the newest stories with pictures, one per outlet and at most
+# HERO_PER_GROUP from a topic, from the last HERO_WINDOWS[0] hours (widening when that gives too few); the
+# old turn-taking picks fill any slides left.
+HERO_SLIDES = 12
+HERO_PER_GROUP = 4
+HERO_WINDOWS = (3, 6, 12)
+HERO_ENOUGH = 8
 LIST_PAGE = 3        # headlines per page of a list card
 LIST_PAGES = 3
 PICTURE_CARDS = 72
@@ -106,9 +114,31 @@ def img_tag(st, width, eager=False):
 
 # --------------------------------------------------------------------------- choosing the stories
 
-def build(stands, seed):
+def fresh_hero(pool, now=None):
+    """The carousel's newest-first picks from `pool` ([(site, story)] newest first)."""
+    now = now or time.time()
+    for hours in HERO_WINDOWS:
+        hero, outlets, groups = [], set(), {}
+        for site, st in pool:
+            when, _ = fresh_mod.story_time(st)
+            if not when or now - when.timestamp() > hours * 3600:
+                break
+            if (not picture(st) or site.slug in outlets or groups.get(site.group, 0) >= HERO_PER_GROUP
+                    or (st.get("kicker") or "").lower() in ("deals", "sponsored")):
+                continue
+            hero.append((site, st))
+            outlets.add(site.slug)
+            groups[site.group] = groups.get(site.group, 0) + 1
+            if len(hero) == HERO_SLIDES:
+                break
+        if len(hero) >= HERO_ENOUGH:
+            return hero
+    return hero
+
+
+def build(stands, seed, pool=None):
     """stands: [(site, [story])] in landing-page order -> {"hero", "top", "cards", "topics": [(group, items)]},
-    each item a (site, story)."""
+    each item a (site, story). `pool`: every story newest first, for the carousel."""
     rng = random.Random(seed)
     groups = list(dict.fromkeys(site.group for site, _ in stands))
     by_group = {g: [(site, stories) for site, stories in stands if site.group == g] for g in groups}
@@ -129,7 +159,9 @@ def build(stands, seed):
                     return site, st
         return None
 
-    hero = [item for item in (pick(g, True, HERO_DEPTH) for g in HERO_PATTERN) if item]
+    hero = fresh_hero(pool or [])
+    used.update(st["link"] for _, st in hero)
+    hero += [item for item in (pick(g, True, HERO_DEPTH) for g in HERO_PATTERN[:HERO_SLIDES - len(hero)]) if item]
     top = [item for item in (pick("News") for _ in range(LIST_PAGE * LIST_PAGES)) if item]
 
     # Picture cards: every outlet in turn (one story per outlet per round), in a shuffled order.
@@ -262,10 +294,13 @@ def weather_html(extras):
 
 
 def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, fresh=None):
-    """`fresh`: {"latest": [(site, story)] newest first, "breaking": clusters, "newest": Unix time} (lite/latest.py)."""
+    """`fresh`: {"latest": [(site, story)] newest first, "all": every story newest first, "newest": Unix time}
+    (lite/latest.py)."""
     from lite import latest as latest_mod
     fresh = fresh or {}
-    picks = build(stands, int(fetched))
+    picks = build(stands, int(fetched), fresh.get("all"))
+    in_hero = {st["link"] for _, st in picks["hero"]}
+    latest = [(site, st) for site, st in fresh.get("all") or [] if st["link"] not in in_hero][:latest_mod.LATEST_CARD]
     cards = [card_html(site, st) for site, st in picks["cards"]]
     topics = [list_html(g, GROUP_ICONS.get(g, "🗞️"), items) for g, items in picks["topics"]]
     nfl, cricket = scores_mod.nfl_card(scores), scores_mod.cricket_card(scores)
@@ -276,8 +311,8 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
     items = []
     if picks["hero"]:
         items.append(hero_html(picks["hero"]))
-    if fresh.get("latest"):
-        items.append(list_html("Latest", "🕒", fresh["latest"], see_all="/latest"))
+    if latest:
+        items.append(list_html("Latest", "🕒", latest, see_all="/latest"))
     items += live
     items += cards[:1]
     items.append(trending_html(extras))
@@ -302,7 +337,7 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
         grid += '<template id="feed-more">' + "".join(items[FIRST_ITEMS:]) + "</template>"
     today = datetime.now().strftime("%A, %B %d").replace(" 0", " ")
     updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    parts = [MSN_CSS, scores_mod.SCORES_CSS, latest_mod.LATEST_CSS, latest_mod.breaking_bar(fresh.get("breaking")), f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
+    parts = [MSN_CSS, scores_mod.SCORES_CSS, latest_mod.LATEST_CSS, f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
              f'{fresh_picker(minutes, "/")}{msn_switch(True)}</span></div>',
              f'<div class="mgrid">{grid}</div><div id="feed-end"></div>']
     if failed:
