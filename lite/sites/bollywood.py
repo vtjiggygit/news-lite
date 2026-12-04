@@ -77,7 +77,7 @@ class Pinkvilla(Bollywood):
     tagline = "Bollywood, box office and celebrity news"
     accent = "#e5007d"
     origin = "https://www.pinkvilla.com"
-    feeds = [("Latest", "https://www.pinkvilla.com/feed")]
+    feeds = [("Latest", "https://www.pinkvilla.com/rss.xml")]  # /feed went 404 on 2026-12-03
     article_path = re.compile(r"/entertainment/(?:[a-z0-9-]+/)*[a-z0-9-]+-\d+")
 
 
