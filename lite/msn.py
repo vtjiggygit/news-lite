@@ -26,7 +26,7 @@ from lite import scores as scores_mod
 from lite.core import FEED_MORE_JS, FEED_SUFFIX, HOME_JS, fresh_picker, msn_switch, page_html, trend_href, when_text
 
 GROUP_ICONS = {"News": "📰", "Tech": "💻", "Science": "🔭", "Points & travel": "✈️", "Seattle": "🌲",
-               "Sports": "🏈", "Finance": "📈"}
+               "Sports": "🏈", "Bollywood": "🎬", "Finance": "📈"}
 HERO_PATTERN = ["News", "Seattle", "Tech", "News", "Sports", "Science", "News", "Finance", "Tech",
                 "Points & travel", "News", "Seattle"]
 HERO_DEPTH = 3       # carousel stories come from the top three of an outlet's front page

@@ -11,6 +11,7 @@ switched off its API and feed; its reader stays in wp_sites.py) and AP News (bot
 from lite.sites.aljazeera import AlJazeera
 from lite.sites.ars import ArsTechnica
 from lite.sites.bbc import Bbc
+from lite.sites.bollywood import BOLLYWOOD
 from lite.sites.cnbc import Cnbc
 from lite.sites.cnet import Cnet
 from lite.sites.engadget import Engadget
@@ -63,6 +64,8 @@ BASE = [
     SeattleTimes, Komo, Kiro7, Fox13, GeekWire, MyNorthwest,
     # Sports
     Espn, FieldGulls,
+    # Bollywood (2026-12-03)
+    *BOLLYWOOD,
     # Finance
     Cnbc, YahooFinance, Stocktwits, MotleyFool, TheStreet, Kiplinger, Trefis, WallSt247,
 ]
