@@ -1,5 +1,6 @@
-"""The MSN-style home page, shown when the "MSN" switch is on (cookie lite_msn): a grid of cards like msn.com's
-start page, without the ads. It's built from the newsstand's stories (every outlet's front page, refreshed in the
+"""The home page (and the section pages): a grid of cards like msn.com's start page, without the ads. It has been
+the only home page layout since 2026-12-11 (the MSN and Feed switches, the news feed and the outlet list were
+removed; every outlet is in the ☰ menu). It's built from the newsstand's stories (every outlet's front page, refreshed in the
 background), so it makes no requests of its own.
 
 - A picture carousel of top stories (scrolls sideways: swipe, arrows, dots, or drag with a mouse);
@@ -23,7 +24,8 @@ from datetime import datetime
 
 from lite import fresh as fresh_mod
 from lite import scores as scores_mod
-from lite.core import FEED_MORE_JS, FEED_SUFFIX, HOME_JS, fresh_picker, msn_switch, page_html, trend_href, when_text
+from lite import weather as weather_mod
+from lite.core import FEED_MORE_JS, FEED_SUFFIX, HOME_JS, fresh_picker, page_html, trend_href, when_text
 
 GROUP_ICONS = {"News": "📰", "Tech": "💻", "Science": "🔭", "Points & travel": "✈️", "Seattle": "🌲",
                "Sports": "🏈", "Bollywood": "🎬", "Finance": "📈"}
@@ -308,12 +310,15 @@ def weather_html(extras):
             f'<span class="days">{"".join(days)}</span><span class="mnote">Forecast from the National Weather Service ›</span></a>')
 
 
-def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, fresh=None, section=None):
+def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, fresh=None, section=None,
+           weather_top=False):
     """`fresh`: {"latest": [(site, story)] newest first, "all": every story newest first, "newest": Unix time}
     (lite/latest.py). `section`: a group's name for its own page (/section/<slug>), whose `stands` and `fresh`
-    hold only that group's outlets."""
+    hold only that group's outlets. `weather_top`: the "Weather on top" flag (lite/weather.py): the weather panel
+    above everything, instead of the weather card in the grid."""
     from lite import latest as latest_mod
     fresh = fresh or {}
+    top_weather = weather_mod.top_html(extras) if weather_top else ""
     groups = list(dict.fromkeys(site.group for site in sites))
     if section:
         extras = {"weather": (extras or {}).get("weather") if section == "Seattle" else None,
@@ -345,7 +350,7 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
     items += cards[1:3]
     items.append(markets_html(extras))
     items += cards[3:6]
-    items.append(weather_html(extras))
+    items.append("" if top_weather else weather_html(extras))
     rest = cards[6:]
     for i, card in enumerate(rest):
         items.append(card)
@@ -362,9 +367,10 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
     here = f"/section/{section_slug(section)}" if section else "/"
     heading = (f'<h1 class="msh"><span aria-hidden="true">{GROUP_ICONS.get(section, "🗞️")}</span>{esc(section)}</h1>'
                if section else "")
-    parts = [MSN_CSS, scores_mod.SCORES_CSS, latest_mod.LATEST_CSS, section_chips(groups, section), heading,
+    parts = [MSN_CSS, scores_mod.SCORES_CSS, latest_mod.LATEST_CSS,
+             weather_mod.WEATHER_CSS + top_weather if top_weather else "", section_chips(groups, section), heading,
              f'<div class="mtop"><span><b>{today}</b> · Updated {updated}</span><span class="mtools">'
-             f'{fresh_picker(minutes, here)}{"" if section else msn_switch(True)}</span></div>',
+             f'{fresh_picker(minutes, here)}</span></div>',
              f'<div class="mgrid">{grid}</div><div id="feed-end"></div>']
     if failed:
         parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
@@ -373,7 +379,7 @@ def render(sites, stands, failed, fetched, extras=None, minutes=0, scores=None, 
                      '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
     parts.append(FEED_MORE_JS + HOME_JS + MSN_JS + scores_mod.SCORES_JS)
     w = (extras or {}).get("weather")
-    right = (f'<span class="mwx" title="{esc(w["words"])}">{w["icon"]} {w["temp"]}° <span>Seattle</span></span>' if w else "")
+    right = "" if top_weather else (f'<span class="mwx" title="{esc(w["words"])}">{w["icon"]} {w["temp"]}° <span>Seattle</span></span>' if w else "")
     title = f"{section} · News Lite" if section else "News Lite"
     return page_html(None, title, "".join(parts), right=right, layout="msn")
 

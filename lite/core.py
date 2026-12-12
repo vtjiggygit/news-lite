@@ -913,16 +913,10 @@ def story_row(st, note_date="%b %d", relative=False):
     return f'<a class="story" href="{esc(st["link"])}"><span class="t">{live}{esc(st["title"])}{note}</span>{img}</a>'
 
 
-def feed_switch(on):
-    label = "Turn the news feed off" if on else "Turn the news feed on"
-    return (f'<a class="switch{" on" if on else ""}" href="/feed?on={0 if on else 1}" role="switch" '
-            f'aria-checked="{"true" if on else "false"}" aria-label="{label}">Feed<i></i></a>')
-
-
-def msn_switch(on):
-    label = "Turn the MSN layout off" if on else "Turn the MSN layout on"
-    return (f'<a class="switch{" on" if on else ""}" href="/msn?on={0 if on else 1}" role="switch" '
-            f'aria-checked="{"true" if on else "false"}" aria-label="{label}">MSN<i></i></a>')
+def weather_switch(on):
+    label = "Stop showing the weather on top" if on else "Show the weather on top"
+    return (f'<a class="switch{" on" if on else ""}" href="/weather?on={0 if on else 1}" role="switch" '
+            f'aria-checked="{"true" if on else "false"}" aria-label="{label}">Weather on top<i></i></a>')
 
 
 def more_switch(on):
@@ -931,36 +925,15 @@ def more_switch(on):
             f'aria-checked="{"true" if on else "false"}" aria-label="{label}">More outlets<i></i></a>')
 
 
-def switches(feed_on):
-    return f'<span class="switches">{msn_switch(False)}{feed_switch(feed_on)}</span>'
-
-
 NEW_BADGE = '<em class="newb">NEW</em>'  # marks the outlets behind the "More outlets" switch
-
-
-def render_landing(sites):
-    esc = html.escape
-    groups = {}
-    for s in sites:
-        groups.setdefault(s.group, []).append(s)
-    parts = [f'<div class="hubhead"><h1 class="hub">Choose a news source</h1>{switches(False)}</div>']
-    for group, members in groups.items():
-        parts.append(f'<h2 class="grp">{esc(group)}</h2><nav class="outlets">')
-        parts.extend(f'<a class="outlet" href="{s.home}" style="--c:{s.accent}">'
-                     f'<span class="o-name">{esc(s.name)}{NEW_BADGE if s.extra else ""}</span>'
-                     f'<span class="o-tag">{esc(s.tagline)}</span></a>'
-                     for s in members)
-        parts.append("</nav>")
-    return page_html(None, "News Lite", "".join(parts))
 
 
 # --------------------------------------------------------------------------- the news feed
 
-# With the feed switch on, the home page is a newsstand: under a chip for every outlet, each outlet's latest
-# stories in a row that scrolls sideways, the outlets grouped as on the landing page.
+# The newsstand: each outlet's latest stories, built in the background; the home page (lite/msn.py), the ☰ menu
+# and /latest are drawn from it. (Until 2026-12-11 it was also a page of its own, behind the Feed switch.)
 FEED_SUFFIX = "?from=feed"  # marks an article opened from the home page, so its Next button follows the rows
 STAND_PER_OUTLET = 8
-STAND_FIRST = 6  # outlets drawn with the page; the rest are added as the reader scrolls
 FEED_SKIP_SECTIONS = re.compile(r"astrology|horoscope", re.I)
 # Keeping it fast: it's rebuilt in the background every FEED_WARM_EVERY seconds while someone has opened it
 # in the last FEED_WARM_WHILE_USED seconds, and a visit shows the last build at once (refreshing it behind
@@ -1077,75 +1050,13 @@ def feed_item(site, st, big=False, first=False, suffix=FEED_SUFFIX, full_time=Fa
             f'{note}</span>{img}</a>')
 
 
-# Marks stories that weren't in the feed the last time it was opened on this device. The "new" set is
-# kept for the tab's session so the badges survive going back and forth between the feed and articles.
-FEED_NEW_JS = """<script>(function(){try{
-var t=document.getElementById('feed-more'),items=[].slice.call(document.querySelectorAll('.sc'));
-if(t&&t.content)items=items.concat([].slice.call(t.content.querySelectorAll('.sc')));
-var links=items.map(function(a){return a.getAttribute('href')});
-var seen=JSON.parse(localStorage.getItem('lite-feed-seen')||'[]'),known={};seen.forEach(function(l){known[l]=1});
-var fresh=seen.length?links.filter(function(l){return !known[l]}):[];
-if(fresh.length)sessionStorage.setItem('lite-feed-new',JSON.stringify(fresh));
-else fresh=JSON.parse(sessionStorage.getItem('lite-feed-new')||'[]');
-var isNew={};fresh.forEach(function(l){isNew[l]=1});
-var n=0;items.forEach(function(a){if(isNew[a.getAttribute('href')]){a.classList.add('new');n++}});
-var note=document.querySelector('.today');if(n&&note){var x=document.createElement('span');x.className='newnote';
-x.textContent=n+' NEW since your last visit';note.appendChild(x)}
-localStorage.setItem('lite-feed-seen',JSON.stringify(seen.filter(function(l){return links.indexOf(l)<0})
-.concat(links).slice(-1500)))}catch(e){}})()</script>"""
-
-
-# The rows' arrows (shown with a mouse or trackpad, when there's more to that side) move a row about a screen.
-ROW_ARROWS_JS = """<script>(function(){
-function mark(w){var r=w.querySelector('.stand-row');if(!r)return;w.classList.toggle('more-l',r.scrollLeft>8);
- w.classList.toggle('more-r',r.scrollLeft+r.clientWidth<r.scrollWidth-8)}
-function all(){document.querySelectorAll('.stand-wrap').forEach(mark)}
-all();addEventListener('load',all);addEventListener('resize',all);
-new MutationObserver(all).observe(document.querySelector('.feed')||document.body,{childList:true});
-document.addEventListener('scroll',function(e){var t=e.target;if(t.classList&&t.classList.contains('stand-row'))mark(t.parentNode)},true);
-document.addEventListener('click',function(e){var b=e.target.closest('.sarr');if(!b)return;var r=b.parentNode.querySelector('.stand-row');
- r.scrollBy({left:(b.classList.contains('next')?1:-1)*Math.max(200,r.clientWidth*0.85),behavior:'smooth'})});
-})()</script>"""
-
-# Outlets past the first STAND_FIRST wait in a <template> (not drawn, images not fetched) until the reader
+# Grid items past the first few wait in a <template> (not drawn, images not fetched) until the reader
 # scrolls near the end, or until returning to the list needs them to find the last-read story.
 FEED_MORE_JS = """<script>(function(){var t=document.getElementById('feed-more');if(!t)return;
 function more(){if(t.parentNode)t.parentNode.replaceChild(t.content,t)}window.feedMore=more;
 if(!('IntersectionObserver' in window))return more();
 new IntersectionObserver(function(e,o){if(e[0].isIntersecting){o.disconnect();more()}},{rootMargin:'1500px'})
 .observe(document.getElementById('feed-end'))})()</script>"""
-
-
-def stand_card(site, st, first=False):
-    """One story in an outlet's row: its picture (or, without one, a plain panel with the outlet's badge and the
-    story's summary), the headline and how long ago it was published."""
-    esc = html.escape
-    image = (st.get("lead_image") if first else "") or st["image"]
-    if image:
-        picture = f'<img src="{esc(image)}" alt="" {"fetchpriority=high" if first else "loading=lazy"}>'
-    else:
-        summary = f'<span>{esc(st["summary"])}</span>' if st["summary"] else ""
-        picture = (f'<span class="ph" style="--c:{site.accent}"><i aria-hidden="true">{esc(site.brand[0])}</i>'
-                   f'{summary}</span>')
-    live = '<span class="live">LIVE</span>' if st["live"] else ""
-    return (f'<a class="sc" href="{esc(st["link"] + FEED_SUFFIX)}">{picture}<span class="t">{live}{esc(st["title"])}</span>'
-            f'<small>{esc(when_text(st))}</small></a>')
-
-
-def today_line(extras):
-    """ "Thursday, Oct 22 · ☀️ 48° Seattle, 56/41 · S&P 500 −1.21% · …"."""
-    esc = html.escape
-    parts = [f'<b>{datetime.now().strftime("%A, %b %d").replace(" 0", " ")}</b>']
-    weather = (extras or {}).get("weather")
-    if weather:
-        hi_lo = f", {round(weather['high'])}/{round(weather['low'])}" if weather.get("high") is not None else ""
-        rain = f" · {weather['rain']}% rain" if (weather.get("rain") or 0) >= 30 else ""
-        parts.append(f'<span title="{esc(weather["words"])}">{weather["icon"]} {weather["temp"]}° Seattle{hi_lo}{rain}</span>')
-    for m in (extras or {}).get("markets") or []:
-        cls = "up" if m["pct"] >= 0 else "dn"
-        parts.append(f'<a href="https://finance.vtjiggy.duckdns.org/">{esc(m["name"])} '
-                     f'<span class="{cls}">{"+" if m["pct"] >= 0 else "−"}{abs(m["pct"]):.2f}%</span></a>')
-    return f'<div class="today">{"".join(parts)}</div>'
 
 
 def trend_href(query):
@@ -1167,38 +1078,6 @@ def trending_block(extras):
     parts.append('<p class="tnote">Trending searches come from Google Trends (Washington, then the US); numbers are '
                  'News Lite stories. Tap one to search every outlet.</p></section>')
     return "".join(parts)
-
-
-def render_feed(sites, stands, failed, fetched, extras=None, minutes=0):
-    """The home page with the feed switch on: the Today line, trending, a chip for every outlet, then the
-    newsstand (only stories from the last `minutes` when the picker is on)."""
-    esc = html.escape
-    chips = "".join(f'<a href="{s.home}" style="--c:{s.accent}">{esc(s.brand)}</a>' for s in sites)
-    parts = [f'<div class="hubhead"><h1 class="hub">For you</h1>{switches(True)}</div>', today_line(extras),
-             fresh_bar(minutes, "/"), trending_block(extras),
-             f'<h2 class="grp">{len(sites)} outlets</h2><nav class="srcs" aria-label="News sources">{chips}</nav><div class="feed">']
-    group = None
-    for n, (site, stories) in enumerate(stands):
-        if n == STAND_FIRST:
-            parts.append('<div id="feed-end"></div><template id="feed-more">')
-        if site.group != group:
-            group = site.group
-            parts.append(f'<h2 class="grp">{esc(group)}</h2>')
-        parts.append(f'<section class="stand"><a class="stand-h" href="{site.home}" style="--c:{site.accent}">'
-                     f'<i aria-hidden="true">{esc(site.brand[0])}</i><span>{esc(site.name)}</span><em>See all ›</em></a>'
-                     f'<div class="stand-wrap"><div class="stand-row">'
-                     + "".join(stand_card(site, st, first=n == 0 and i == 0) for i, st in enumerate(stories))
-                     + '</div><button type="button" class="sarr prev" aria-label="Earlier stories">‹</button>'
-                       '<button type="button" class="sarr next" aria-label="More stories">›</button></div></section>')
-    parts.append("</template></div>" if len(stands) > STAND_FIRST else "</div>")
-    if failed:
-        parts.append(f'<p class="fnote">Couldn’t load {esc(", ".join(s.name for s in failed))} right now.</p>')
-    if not stands:
-        parts.append(f'<p class="err">Nothing from the last {fresh_mod.SHORT[minutes]}.</p>' if minutes else
-                     '<p class="err">The news couldn’t be loaded. Pull to refresh.</p>')
-    parts.append(FEED_MORE_JS + HOME_JS + FEED_NEW_JS + ROW_ARROWS_JS)
-    updated = datetime.fromtimestamp(fetched).strftime("%I:%M %p").lstrip("0")
-    return page_html(None, "News Lite", "".join(parts), right=f'<span class="updated">Updated {updated}</span>')
 
 
 def render_front(site, front, fetched, minutes=0):
@@ -1400,10 +1279,9 @@ def render_pin(next_path, message=""):
 # The PIN and cookie-signing key live here, kept out of git: {"pin": "...", "cookie_key": "<generated>"}
 SETTINGS_FILE = os.path.join(ROOT, "settings.local.json")
 AUTH_COOKIE = "lite_auth"
-FEED_COOKIE = "lite_feed"       # "1" when the landing page shows the news feed
-# "1"/"0": the home page uses / doesn't use the MSN-style layout (wins over the feed switch). It's on unless a
-# device turns it off. Renamed from lite_msn on 2026-11-27, when MSN became the default, so every device starts on it.
-MSN_COOKIE = "lite_layout_msn"
+# The MSN layout is the only home page since 2026-12-11; its switch (lite_layout_msn) and the Feed switch
+# (lite_feed) are gone, and /msn and /feed just go home.
+WEATHER_COOKIE = "lite_weather_top"  # "1"/"0": this device shows / doesn't show the weather panel on top (lite/weather.py)
 MORE_COOKIE = "lite_more"       # "1"/"0": this device lists / doesn't list the outlets added 2026-11-19 (sites.MORE)
 AUTH_COOKIE_DAYS = 400          # the longest browsers will keep a cookie
 PIN_FAILS_PER_CLIENT = 5        # wrong PINs allowed from one address...
@@ -1428,8 +1306,9 @@ _settings = load_settings()
 # The "More outlets" feature flag: whether devices that haven't flipped the switch list the outlets added on
 # 2026-11-19. Off until they're enabled for everyone ("more_outlets_default": true in settings.local.json).
 MORE_OUTLETS_DEFAULT = bool(_settings.get("more_outlets_default", False))
-# Whether devices that haven't flipped the MSN switch get the MSN layout (the default since 2026-11-27).
-MSN_DEFAULT = bool(_settings.get("msn_default", True))
+# The "Weather on top" feature flag (2026-12-11): whether devices that haven't flipped its switch get the weather
+# panel at the top of the home and section pages. Off until enabled ("weather_top_default": true).
+WEATHER_TOP_DEFAULT = bool(_settings.get("weather_top_default", False))
 PIN = str(os.environ.get("NEWS_LITE_PIN") or _settings.get("pin") or "")
 # The cookie holds a signature over the PIN, so changing the PIN signs every device out.
 AUTH_TOKEN = hmac.new(bytes.fromhex(_settings["cookie_key"]), f"news-lite-pin:{PIN}".encode(),
@@ -1791,19 +1670,13 @@ def make_handler(sites):
             if not self.is_unlocked():
                 return self.send_html(render_pin(safe_next(self.path)), 401)
             if path == "/":
-                # Not stored for long: the page changes when the feed or MSN switch is flipped.
-                minutes, listed = self.fresh_minutes(), self.listed()
-                if self.msn_on():
-                    return self.respond(None, lambda: msn_mod.render(listed, *feed_view(minutes, listed),
-                                                                     extras=current_extras(), minutes=minutes,
-                                                                     scores=scores.snapshot(),
-                                                                     fresh=fresh_view(listed, minutes)),
-                                        0, "Couldn't load the news. Pull to refresh.")
-                if not self.feed_on():
-                    return self.send_html(render_landing(listed))
-                return self.respond(None, lambda: render_feed(listed, *feed_view(minutes, listed),
-                                                              extras=current_extras(), minutes=minutes), 0,
-                                    "Couldn't load the news feed. Pull to refresh.")
+                minutes, listed, weather_top = self.fresh_minutes(), self.listed(), self.weather_top()
+                return self.respond(None, lambda: msn_mod.render(listed, *feed_view(minutes, listed),
+                                                                 extras=current_extras(), minutes=minutes,
+                                                                 scores=scores.snapshot(),
+                                                                 fresh=fresh_view(listed, minutes),
+                                                                 weather_top=weather_top),
+                                    0, "Couldn't load the news. Pull to refresh.")
             if path == "/search":
                 return self.global_search(urllib.parse.parse_qs(url.query))
             if path == "/menu":
@@ -1812,7 +1685,7 @@ def make_handler(sites):
                 except Exception:
                     stands = []
                 return self.send_html(menu_mod.render_menu(self.listed(), stands, current_extras(),
-                                                           self.msn_on(), self.feed_on(), self.more_on()))
+                                                           self.more_on(), self.weather_top()))
             if path.startswith("/section/"):
                 # A section's own page: the MSN layout with only that group's outlets.
                 listed, minutes = self.listed(), self.fresh_minutes()
@@ -1820,11 +1693,12 @@ def make_handler(sites):
                 group = next((s.group for s in listed if msn_mod.section_slug(s.group) == slug), None)
                 if not group:
                     return self.send_html(render_error(None, "There's no such section."), 404)
-                members = [s for s in listed if s.group == group]
+                members, weather_top = [s for s in listed if s.group == group], self.weather_top()
                 return self.respond(None, lambda: msn_mod.render(
                     listed, *feed_view(minutes, members), extras=current_extras(), minutes=minutes,
                     scores=scores.snapshot() if group == "Sports" else None,
-                    fresh=fresh_view(members, minutes), section=group), 0, "Couldn't load this section right now.")
+                    fresh=fresh_view(members, minutes), section=group, weather_top=weather_top), 0,
+                    "Couldn't load this section right now.")
             if path == "/latest":
                 listed, minutes = self.listed(), self.fresh_minutes()
                 try:
@@ -1865,10 +1739,12 @@ def make_handler(sites):
                 link = resolve_link(target, self.listed())
                 return self.redirect(link) if link else self.send_html(
                     render_error(None, "That isn't a web address News Lite can open."), 400)
-            if path in ("/feed", "/msn", "/more"):
+            if path in ("/feed", "/msn"):
+                return self.redirect("/")  # the old layout switches (removed 2026-12-11)
+            if path in ("/more", "/weather"):
                 on = urllib.parse.parse_qs(url.query).get("on", ["1"])[0] == "1"
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                name = {"/feed": FEED_COOKIE, "/msn": MSN_COOKIE, "/more": MORE_COOKIE}[path]
+                name = {"/more": MORE_COOKIE, "/weather": WEATHER_COOKIE}[path]
                 return self.send_body(b"", "text/plain", 303, extra_headers={
                     "Location": "/",
                     "Set-Cookie": f"{name}={int(on)}; Max-Age={AUTH_COOKIE_DAYS * 86400}; "
@@ -1953,16 +1829,13 @@ def make_handler(sites):
                     return next((x for x in order[i + 1:] if readable(site, x[1]["link"])), None)
             return None
 
-        def feed_on(self):
-            return self.cookie_on(FEED_COOKIE)
-
         def more_on(self):
             """Whether this device lists the outlets added on 2026-11-19: its "More outlets" switch, else the default."""
             return self.switch_on(MORE_COOKIE, MORE_OUTLETS_DEFAULT)
 
-        def msn_on(self):
-            """Whether the home page uses the MSN layout: this device's MSN switch, else the default (on)."""
-            return self.switch_on(MSN_COOKIE, MSN_DEFAULT)
+        def weather_top(self):
+            """Whether this device shows the weather panel on top: its "Weather on top" switch, else the default."""
+            return self.switch_on(WEATHER_COOKIE, WEATHER_TOP_DEFAULT)
 
         def switch_on(self, name, default):
             cookies = http.cookies.SimpleCookie()
@@ -1985,15 +1858,6 @@ def make_handler(sites):
                 return 0
             morsel = cookies.get(fresh_mod.COOKIE)
             return fresh_mod.minutes_from(morsel.value if morsel else 0)
-
-        def cookie_on(self, name):
-            cookies = http.cookies.SimpleCookie()
-            try:
-                cookies.load(self.headers.get("Cookie", ""))
-            except http.cookies.CookieError:
-                return False
-            morsel = cookies.get(name)
-            return morsel is not None and morsel.value == "1"
 
         def feed_next(self, site, cache, source_path):
             """(outlet name, story) after this article on the home page as last shown: the next card in its

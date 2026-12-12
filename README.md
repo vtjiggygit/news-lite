@@ -1,7 +1,7 @@
 # News Lite
 
 One ad-free, clutter-free mobile news site for several outlets, live at **https://news.vtjiggy.duckdns.org**.
-The landing page lists the outlets in four groups; each one lives under its own path:
+The ☰ menu lists the outlets by group; each one lives under its own path:
 
 | Outlet | Path | Read from | Recommendations shown under articles |
 |---|---|---|---|
@@ -45,10 +45,17 @@ The landing page lists the outlets in four groups; each one lives under its own 
 | KIRO 7 | `/kiro7/` | Arc Publishing JSON (`Fusion.globalContent`) | "Trending" |
 | FOX 13 Seattle | `/fox13/` | server-rendered pages | "More from FOX 13", "Trending" |
 
-**Home page (MSN layout, the default since 2026-11-27)**: an msn.com-style grid of cards (`lite/msn.py`).
-Devices that haven't touched the **MSN** switch get it; turning it off (`/msn?on=0`, remembered in the
-`lite_layout_msn` cookie, which replaced `lite_msn`) shows the outlet list or the news feed instead. To change
-the default for everyone, set `"msn_default": false` in settings.local.json and restart.
+**Home page (MSN layout)**: an msn.com-style grid of cards (`lite/msn.py`). Since 2026-12-11 it is the only
+home page: the MSN and Feed switches, the news-feed page and the outlet list were removed (every outlet is in
+the ☰ menu), and the old `/msn` and `/feed` links just go home.
+
+**Weather on top** (feature flag, 2026-12-11; `lite/weather.py`): Seattle's weather in a panel at the top of
+the home and section pages: now (feels-like, high/low, rain chance), sunrise/sunset on a sun arc, wind with a
+compass arrow, the next 24 hours (with sunrise/sunset in place) and 10 days (high/low bars, rain chance, peak
+wind). Phones get Hourly / 10-day tabs; wide screens show both. It folds to one line (remembered per device in
+localStorage). With it on, the weather card in the grid goes away. Per-device switch "Weather on top" under
+Beta in the ☰ menu (`/weather?on=1|0`, cookie `lite_weather_top`); the default for devices that haven't
+flipped it is `"weather_top_default"` in settings.local.json (false). Check: `python scratch/weather_ui.py [base]`.
 
 **Live scores** (`lite/scores.py`): two cards on the MSN page, from ESPN's public JSON feeds.
 - **NFL**: this week's games from the NFL scoreboard: on now, then coming up, then finished. The Seahawks come
@@ -96,25 +103,19 @@ of their own). A match needs every word in the headline, summary or section (the
 look inside articles). Results are newest first; undated stories from front pages count as current.
 "Next" replaces the history entry, so Back always returns to the list, which scrolls to the last story read.
 
-**Finding an outlet**: the feed starts with a chip for every outlet. On an outlet's pages, the house button in
+**Finding an outlet**: every outlet is listed by group in the ☰ menu. On an outlet's pages, the house button in
 the top bar goes back to the home page.
 
-**News feed** (switch at the top of the landing page, off by default, remembered per device in the
-`lite_feed` cookie): a newsstand. Under the outlet chips, each outlet gets a row of its latest stories
-(up to 8, its lead stories first) that scrolls sideways, grouped as on the landing page; "See all" opens
-the outlet. Stories without a picture show their summary on the outlet's colour instead.
-
-Only the first 6 rows are drawn with the page; the rest are added as the reader scrolls. Stories that
-weren't on the page at the device's last visit get a **NEW** badge. Articles opened from it carry
-`?from=feed`: Next goes along the row (then to the next outlet's row), and Back returns to the same spot in
-the row.
+**The newsstand** (each outlet's latest stories, up to 8) feeds the home page, the ☰ menu and /latest. Articles
+opened from the home page carry `?from=feed`: Next follows the home page, and Back returns to the same spot.
+(Until 2026-12-11 it was also a page of its own, a row per outlet, behind the Feed switch.)
 
 The newsstand is built when the server starts and rebuilt in the background every 4 minutes while someone has
 used it in the last 12 hours, so opening it never waits on the outlets. If the last build is older than
 15 minutes (the server sat idle), the visit waits at most 4 seconds and leaves slower outlets for the next
 build.
 
-**Home page extras** (feed switch on; lite/extras.py, refreshed in the background with each newsstand build):
+**Home page extras** (lite/extras.py, refreshed in the background with each newsstand build):
 a Today line (date, Seattle weather from Open-Meteo, the S&P 500 / Dow / Nasdaq from Yahoo, linking to Classic
 Finance); **Trending searches** from Google Trends' daily RSS (Washington, then
 the US), each with how many News Lite stories match. Each chip is a search of every outlet, which also lists
@@ -152,7 +153,7 @@ Left out everywhere:
 - `lite/core.py`:
   - fetching (each outlet may make at most 60 requests/minute to its source) and caching;
   - the HTML cleaner and `link_stories`, which reads story lists from plain HTML;
-  - the page layout, the landing page and the feed;
+  - the page layout and the newsstand;
   - the PIN lock and the HTTP server.
 - `lite/sites/*.py`: the outlets. Shared bases are `wordpress.py` (WordPress REST API), `valnet.py`
   (XDA, Android Police) and `seattle.py` (the three stations). The other outlets have one module each, except

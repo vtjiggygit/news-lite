@@ -142,34 +142,61 @@ def same_story(title, fronts, own_slug, limit=5):
 # --------------------------------------------------------------------------- weather and markets
 
 WEATHER_URL = ("https://api.open-meteo.com/v1/forecast?latitude=47.61&longitude=-122.33"
-               "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,"
-               "precipitation_probability_max&temperature_unit=fahrenheit&timezone=America%2FLos_Angeles&forecast_days=5")
+               "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,"
+               "wind_gusts_10m,relative_humidity_2m"
+               "&hourly=temperature_2m,weather_code,precipitation_probability,is_day,wind_speed_10m"
+               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,"
+               "wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant"
+               "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles&forecast_days=10")
 # WMO weather codes -> (icon, words)
 WEATHER = [((0,), "☀️", "Clear"), ((1, 2), "⛅", "Partly cloudy"), ((3,), "☁️", "Cloudy"), ((45, 48), "🌫️", "Fog"),
            ((51, 53, 55, 56, 57), "🌦️", "Drizzle"), ((61, 63, 65, 66, 67, 80, 81, 82), "🌧️", "Rain"),
            ((71, 73, 75, 77, 85, 86), "🌨️", "Snow"), ((95, 96, 99), "⛈️", "Thunderstorms")]
+NIGHT_ICONS = {"☀️": "🌙", "⛅": "☁️", "🌦️": "🌧️"}  # no sun in the picture after dark
 INDICES = [("^GSPC", "S&P 500"), ("^DJI", "Dow"), ("^IXIC", "Nasdaq")]
 
 
-def weather_words(code):
-    return next(((i, w) for codes, i, w in WEATHER if code in codes), ("🌡️", ""))
+def weather_words(code, day=True):
+    icon, words = next(((i, w) for codes, i, w in WEATHER if code in codes), ("🌡️", ""))
+    if not day:
+        icon = NIGHT_ICONS.get(icon, icon)
+        words = "Clear" if code == 0 else words
+    return icon, words
 
 
 def seattle_weather(fetcher):
-    """Now (temperature, icon, words, code), today's high/low/rain chance, and "days": the next five days."""
+    """Seattle's weather from Open-Meteo: now (temperature, feels-like, icon, words, code, day/night, wind,
+    humidity), today's high/low/rain chance, "days" (ten days: icon, high, low, rain, sunrise, sunset, wind),
+    "hourly" (every hour of those days: local time, temperature, icon, rain chance, wind) and "offset" (the
+    local UTC offset in seconds, to find "now" among the hours when the page is drawn)."""
     data = fetcher.json(WEATHER_URL)
-    code = (data.get("current") or {}).get("weather_code")
-    icon, words = weather_words(code)
+    cur = data.get("current") or {}
+    code = cur.get("weather_code")
+    is_day = cur.get("is_day", 1) != 0
+    icon, words = weather_words(code, is_day)
     daily = data.get("daily") or {}
     first = lambda key: (daily.get(key) or [None])[0]
     days = []
     for i, day in enumerate(daily.get("time") or []):
         pick = lambda key: ((daily.get(key) or [])[i:i + 1] or [None])[0]
-        days.append({"date": day, "icon": weather_words(pick("weather_code"))[0], "high": pick("temperature_2m_max"),
-                     "low": pick("temperature_2m_min"), "rain": pick("precipitation_probability_max")})
-    return {"temp": round((data.get("current") or {}).get("temperature_2m")), "icon": icon, "words": words,
-            "code": code, "high": first("temperature_2m_max"), "low": first("temperature_2m_min"),
-            "rain": first("precipitation_probability_max"), "days": days}
+        days.append({"date": day, "icon": weather_words(pick("weather_code"))[0], "code": pick("weather_code"),
+                     "high": pick("temperature_2m_max"), "low": pick("temperature_2m_min"),
+                     "rain": pick("precipitation_probability_max"), "sunrise": pick("sunrise"), "sunset": pick("sunset"),
+                     "wind": pick("wind_speed_10m_max"), "gusts": pick("wind_gusts_10m_max"),
+                     "wind_dir": pick("wind_direction_10m_dominant")})
+    hourly, hours = data.get("hourly") or {}, []
+    for i, when in enumerate(hourly.get("time") or []):
+        pick = lambda key: ((hourly.get(key) or [])[i:i + 1] or [None])[0]
+        hours.append({"time": when, "temp": pick("temperature_2m"),
+                      "icon": weather_words(pick("weather_code"), pick("is_day") != 0)[0],
+                      "rain": pick("precipitation_probability"), "wind": pick("wind_speed_10m")})
+    rnd = lambda v: round(v) if v is not None else None
+    return {"temp": round(cur.get("temperature_2m")), "feels": rnd(cur.get("apparent_temperature")), "icon": icon,
+            "words": words, "code": code, "is_day": is_day, "wind": rnd(cur.get("wind_speed_10m")),
+            "wind_dir": cur.get("wind_direction_10m"), "gusts": rnd(cur.get("wind_gusts_10m")),
+            "humidity": cur.get("relative_humidity_2m"), "high": first("temperature_2m_max"),
+            "low": first("temperature_2m_min"), "rain": first("precipitation_probability_max"), "days": days,
+            "hourly": hours, "offset": data.get("utc_offset_seconds") or 0}
 
 
 def markets(fetcher):

@@ -1,10 +1,10 @@
 """The ☰ menu: a drawer from the left on the home page, search and the outlets' front pages. Its content is
 fetched from /menu when it's first opened, so pages don't carry it and it's current (trending, newest stories,
-the layout switches as they are now):
+the switches as they are now):
 
 The search box and the links (Home, Trending, Surprise me, Classic Finance) are in the page itself (core.DRAWER);
 this fills in Seattle's weather and the markets, trending searches, every news site grouped by topic, the newest
-stories, and the home page's layout switches.
+stories, and the Beta switches.
 """
 
 import html
@@ -12,7 +12,7 @@ import random
 from datetime import datetime, timezone
 
 from lite.msn import section_slug
-from lite.core import NEW_BADGE, ago, feed_switch, more_switch, msn_switch, trend_href
+from lite.core import NEW_BADGE, ago, more_switch, trend_href, weather_switch
 
 esc = html.escape
 JUST_IN = 6
@@ -40,7 +40,7 @@ def random_story(stands):
     return random.choice(pool) if pool else None
 
 
-def render_menu(sites, stands, extras, msn_on, feed_on, more_on=False):
+def render_menu(sites, stands, extras, more_on=False, weather_top=False):
     parts = []
 
     weather, markets = (extras or {}).get("weather"), (extras or {}).get("markets") or []
@@ -80,12 +80,10 @@ def render_menu(sites, stands, extras, msn_on, feed_on, more_on=False):
             f'<a class="dnew" href="{esc(st["link"])}"><small><i style="--c:{site.accent}"></i>{esc(site.name)} · '
             f'{esc(ago(st["published"]))}</small>{esc(st["title"])}</a>' for site, st in fresh) + "</div>")
 
-    parts.append('<div class="dsec"><h3>Home page layout</h3><div class="dswitches">'
-                 f'{msn_switch(msn_on)}{feed_switch(feed_on)}</div>'
-                 '<p class="dnote">MSN: a grid of cards with a picture carousel. Feed: a row of stories per outlet. '
-                 'Both off: the list of outlets.</p></div>')
     parts.append('<div class="dsec"><h3>Beta</h3><div class="dswitches">'
-                 f'{more_switch(more_on)}</div>'
+                 f'{weather_switch(weather_top)}{more_switch(more_on)}</div>'
+                 '<p class="dnote">Weather on top: Seattle\'s weather at the top of the home page, with the next 24 hours, '
+                 '10 days, sunrise and sunset, and wind.</p>'
                  '<p class="dnote">More outlets: 50 more news sites (ABC News, CBC, Wired, NASA, The Stranger and others), '
                  'marked NEW, in the feed, the outlet list and search on this device.</p></div>')
     return "".join(parts)
