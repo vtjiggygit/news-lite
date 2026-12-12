@@ -120,6 +120,19 @@ def hours_html(w, now):
     return f'<ol class="wx-hours" aria-label="Next 24 hours">{"".join(cells)}</ol>'
 
 
+def mini_html(w, now):
+    """The bar's own hourly strip: one short line per hour ("8 PM ☁️ 40°"), the next 24 hours."""
+    start = now.replace(minute=0, second=0, microsecond=0)
+    hours = [h for h in w.get("hourly") or [] if (parse(h["time"]) or start) >= start][:HOURS]
+    cells = []
+    for i, h in enumerate(hours):
+        rain = h.get("rain") or 0
+        cells.append(f'<li{" class=now" if i == 0 else ""}><small>{"Now" if i == 0 else clock(parse(h["time"]), False)}</small>'
+                     f'<span class="ic">{h["icon"]}</span><b>{deg(h.get("temp"))}</b>'
+                     f'{f"<i>{rain}%</i>" if rain >= 20 else ""}</li>')
+    return f'<ol class="wx-mini" aria-label="Next 24 hours">{"".join(cells)}</ol>' if cells else ""
+
+
 def days_html(w, now):
     today = now.strftime("%Y-%m-%d")
     days = [d for d in w.get("days") or [] if d.get("date", "") >= today]
@@ -158,11 +171,12 @@ def top_html(extras):
     rain = (today or {}).get("rain") or 0
     if rain >= 20:
         line.append(f"{rain}% rain")
-    return (f'<section class="wx {sky(w)}" id="wx" aria-label="Seattle weather">'
+    return (f'<section class="wx {sky(w)} folded" id="wx" aria-label="Seattle weather">'
             f'<a class="wx-now" href="{FORECAST_URL}" rel="noopener noreferrer" title="Forecast from the National Weather Service">'
             f'<span class="ic">{w["icon"]}</span><span class="wx-temp">{w["temp"]}°</span>'
             f'<span class="wx-desc"><b>{esc(w["words"])} <span>· Seattle</span></b><small>{" · ".join(line)}</small></span></a>'
-            '<button type="button" class="wx-fold" aria-label="Fold the weather" aria-expanded="true">'
+            f'{mini_html(w, now)}'
+            '<button type="button" class="wx-fold" aria-label="Show the full forecast" aria-expanded="false">'
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>'
             f'{meta_html(w, today, tomorrow, now)}'
             '<div class="wx-tabs" role="tablist">'
@@ -222,10 +236,22 @@ WEATHER_CSS = """<style>
 .wx-days i:empty{display:none}
 .wx-lbl{display:none!important}
 .wx [data-pane]:not([data-pane=on]){display:none}
-/* folded: just the "now" line */
-.wx.folded{grid-template-areas:"now now";padding-bottom:8px}
+/* folded (the default since 2026-12-11): the "now" line with the hourly strip beside it (under it on a phone) */
+.wx-mini{display:none}
+.wx.folded{grid-template-areas:"now now" "mini mini";padding-bottom:7px;row-gap:4px}
+.wx.folded .wx-mini{grid-area:mini;display:flex;gap:4px;min-width:0;margin:0 -12px 0 -14px;padding:0 12px 1px;list-style:none;
+ overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.wx-mini::-webkit-scrollbar{display:none}
+.wx-mini li{flex:none;display:flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;
+ background:rgba(255,255,255,.1);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.wx-mini li.now{background:rgba(255,255,255,.22)}
+.wx-mini small{font-size:11.5px;opacity:.8}
+.wx-mini .ic{font-size:15px}
+.wx-mini b{font-size:13.5px;font-weight:600}
+.wx-mini i{color:#a9dcff;font-size:10.5px;font-style:normal;font-weight:700}
 @media (max-width:640px){.wx-desc b span{display:none}}
 .wx.folded .wx-meta,.wx.folded .wx-tabs,.wx.folded .wx-strips{display:none}
+.wx:not(.folded) .wx-mini{display:none}
 .wx.folded .wx-fold svg{transform:rotate(180deg)}
 @media (min-width:980px){
  .wx{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"now meta" "strips strips";
@@ -241,7 +267,11 @@ WEATHER_CSS = """<style>
  .wx-days li{flex:0 0 116px;flex-direction:row;flex-wrap:wrap;justify-content:center;column-gap:6px;padding:4px 4px}
  .wx-days li small{width:100%;text-align:center}
  .wx-days em{width:100%;text-align:center}
- .wx.folded{grid-template-areas:"now ."}}
+ .wx.folded{grid-template-areas:"now mini";padding-bottom:8px}
+ .wx.folded .wx-mini{margin:0;padding:0 34px 0 0;
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 60px),transparent calc(100% - 34px));
+  mask-image:linear-gradient(to right,#000 calc(100% - 60px),transparent calc(100% - 34px))}
+ .wx.folded .wx-fold{top:50%;margin-top:-14px}}
 </style>"""
 
 # Tabs (phones), folding (remembered on the device), and drag-to-scroll the strips with a mouse.
@@ -257,11 +287,11 @@ wx.querySelectorAll('.wx-tabs button').forEach(function(b){b.addEventListener('c
  try{localStorage.setItem('wxTab',b.dataset.wx)}catch(e){}})});
 var fold=wx.querySelector('.wx-fold');
 function setFold(on){wx.classList.toggle('folded',on);fold.setAttribute('aria-expanded',!on);
- fold.setAttribute('aria-label',on?'Show the weather':'Fold the weather')}
-try{setFold(localStorage.getItem('wxFold')==='1')}catch(e){}
+ fold.setAttribute('aria-label',on?'Show the full forecast':'Back to the one-line view')}
+try{setFold(localStorage.getItem('wxOpen')!=='1')}catch(e){}
 fold.addEventListener('click',function(){var on=!wx.classList.contains('folded');setFold(on);
- try{localStorage.setItem('wxFold',on?'1':'0')}catch(e){}});
-[hours,days].forEach(function(s){if(!s)return;var down=false,x0=0,s0=0;
+ try{localStorage.setItem('wxOpen',on?'0':'1')}catch(e){}});
+[hours,days,wx.querySelector('.wx-mini')].forEach(function(s){if(!s)return;var down=false,x0=0,s0=0;
  s.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;down=true;x0=e.clientX;s0=s.scrollLeft});
  addEventListener('pointermove',function(e){if(down)s.scrollLeft=s0-(e.clientX-x0)});
  addEventListener('pointerup',function(){down=false})});

@@ -53,8 +53,8 @@ the ☰ menu), and the old `/msn` and `/feed` links just go home.
 the home and section pages, kept compact (~165px on a phone, ~180px on desktop): now (feels-like, high/low,
 rain chance), one line of sunrise/sunset (day length) and wind (direction arrow, gusts, today's peak), the next
 24 hours (with sunrise/sunset in place) and 10 days (high/low, rain chance, peak wind). Phones get Hourly /
-10-day tabs; wide screens show both strips, one line each. It folds to one line (remembered per device in
-localStorage). With it on, the weather card in the grid goes away. Per-device switch "Weather on top" under
+10-day tabs; wide screens show both strips, one line each. By default it is one line: the "now" summary with an hourly strip
+beside it (under it on a phone); the ⌄ button opens the full panel (remembered per device in localStorage, wxOpen). With it on, the weather card in the grid goes away. Per-device switch "Weather on top" under
 Beta in the ☰ menu (`/weather?on=1|0`, cookie `lite_weather_top`); the default for devices that haven't
 flipped it is `"weather_top_default"` in settings.local.json (false). Check: `python scratch/weather_ui.py [base]`.
 
