@@ -4,17 +4,20 @@ device: /weather?on=1|0, cookie lite_weather_top; default "weather_top_default" 
 It's drawn from the Seattle forecast lite/extras.py already keeps (Open-Meteo, refreshed in the background), so
 it makes no requests of its own:
 
-- now: icon, temperature, conditions, feels-like, today's high/low and chance of rain;
-- one line of sunrise, sunset (and the day's length) and wind (speed, direction arrow, gusts, today's peak);
-- hourly: the next 24 hours (sky, temperature, chance of rain), with sunrise and sunset in their places;
-- daily: ten days (sky, chance of rain, high and low, peak wind).
+- now: icon, temperature, conditions, feels-like, today's high and low;
+- sun: sunrise and sunset on an arc that shows where the sun is, and the length of the day;
+- wind: speed and gusts, with a compass arrow pointing the way it blows;
+- hourly: the next 24 hours (temperature, sky, chance of rain), with sunrise and sunset in their places;
+- daily: ten days, each with its high and low on a bar scaled to the ten days' range.
 
-Compact by design (2026-12-11: the first, roomier version took too much space): on a phone, Hourly and 10-day
-are tabs in one short strip; on a wide screen both strips show, one line each. The panel also folds to just the
-"now" line (remembered on the device).
+By default (2026-12-11) it is a one-line bar: the "now" summary with the next 24 hours as small pills beside it
+(under it on a phone). The ⌄ button opens the full panel above (the user's choice after trying a compact
+version); on a phone its Hourly and 10-day are tabs, on a wide screen both show. Open or not is remembered on
+the device (localStorage wxOpen).
 """
 
 import html
+import math
 from datetime import datetime, timedelta, timezone
 
 FORECAST_URL = "https://forecast.weather.gov/MapClick.php?lat=47.61&lon=-122.33"
@@ -65,35 +68,49 @@ def deg(value):
     return f"{round(value)}°" if value is not None else "–"
 
 
-def arrow_svg(direction):
-    """A small arrow pointing the way the wind blows (wind is named for where it comes from)."""
-    if direction is None:
-        return ""
-    return (f'<svg class="wx-arw" viewBox="0 0 12 12" aria-hidden="true" style="transform:rotate({(direction + 180) % 360:.0f}deg)">'
-            '<path d="M6 1 L10 10 L6 8 L2 10 Z"/></svg>')
-
-
-def meta_html(w, today, tomorrow, now):
-    bits = []
+def sun_tile(today, tomorrow, now):
     rise, set_ = parse((today or {}).get("sunrise")), parse((today or {}).get("sunset"))
-    if rise and set_:
-        length = set_ - rise
-        h, m = divmod(int(length.total_seconds() // 60), 60)
-        if now > set_:  # after sunset: tomorrow's sunrise comes next
-            rise = parse((tomorrow or {}).get("sunrise")) or rise
-            bits.append(f'<span>🌇 {clock(set_)}</span><span>🌅 {clock(rise)}</span>')
-        else:
-            bits.append(f'<span>🌅 {clock(rise)}</span><span>🌇 {clock(set_)} <em>{h}h {m:02d}m</em></span>')
-    if w.get("wind") is not None:
-        extra = []
-        if w.get("gusts"):
-            extra.append(f"gusts {w['gusts']}")
-        if (today or {}).get("wind") is not None:
-            extra.append(f"max {round(today['wind'])}")
-        where = f" {compass(w.get('wind_dir'))}" if w.get("wind") else ""
-        bits.append(f'<span>{arrow_svg(w.get("wind_dir"))}{w["wind"]} mph{where}'
-                    f'{f" <em>{" · ".join(extra)}</em>" if extra else ""}</span>')
-    return f'<div class="wx-meta">{"".join(bits)}</div>'
+    if not rise or not set_:
+        return ""
+    length = set_ - rise
+    hours, mins = divmod(int(length.total_seconds() // 60), 60)
+    up = rise <= now <= set_
+    frac = min(1.0, max(0.0, (now - rise) / length)) if length.total_seconds() > 0 else 0
+    # The arc: a half ellipse from sunrise (left) to sunset (right); the sun sits on it by the time of day.
+    angle = math.pi * (1 - frac)
+    cx, cy = 60 + 50 * math.cos(angle), 46 - 36 * math.sin(angle)
+    sun = (f'<circle class="wx-sundot" cx="{cx:.1f}" cy="{cy:.1f}" r="5.5"/>' if up else
+           f'<circle class="wx-sundot down" cx="{10 if now < rise else 110}" cy="46" r="4.5"/>')
+    if up:
+        big, small = f"Sunset {clock(set_)}", f"Sunrise {clock(rise)}"
+    elif now < rise:
+        big, small = f"Sunrise {clock(rise)}", f"Sunset {clock(set_)}"
+    else:  # after sunset: tomorrow's sunrise comes next
+        nxt = parse((tomorrow or {}).get("sunrise")) or rise
+        big, small = f"Sunrise {clock(nxt)}", f"Sunset {clock(set_)}"
+    return ('<div class="wx-tile wx-sun"><svg viewBox="0 0 120 52" aria-hidden="true">'
+            '<line class="wx-horizon" x1="4" y1="46" x2="116" y2="46"/>'
+            '<path class="wx-arc" d="M10 46 A50 36 0 0 1 110 46"/>'
+            f'{sun}</svg><b>{big}</b><small>{small}</small><small>{hours}h {mins:02d}m of daylight</small></div>')
+
+
+def wind_tile(w, today):
+    speed = w.get("wind")
+    if speed is None:
+        return ""
+    direction = w.get("wind_dir")
+    arrow = ""
+    if direction is not None:
+        # Wind is named for where it comes from; the arrow points where it's going.
+        arrow = (f'<g transform="rotate({(direction + 180) % 360:.0f} 26 26)">'
+                 '<path class="wx-arrow" d="M26 9 L32 30 L26 26 L20 30 Z"/></g>')
+    gusts = f" · gusts {w['gusts']}" if w.get("gusts") else ""
+    peak = (f"Up to {round(today['wind'])} mph today" if (today or {}).get("wind") is not None else "")
+    words = f"From the {compass(direction)}" if direction is not None and speed else "Calm"
+    return ('<div class="wx-tile wx-wind"><svg viewBox="0 0 52 52" aria-hidden="true">'
+            '<circle class="wx-ring" cx="26" cy="26" r="22"/>'
+            '<text x="26" y="10.5" text-anchor="middle">N</text>'
+            f'{arrow}</svg><b>{speed} mph</b><small>{words}{gusts}</small><small>{peak}</small></div>')
 
 
 def hours_html(w, now):
@@ -104,19 +121,20 @@ def hours_html(w, now):
     end = parse(hours[-1]["time"]) + timedelta(hours=1)
     events = []
     for d in w.get("days") or []:
-        for key, icon, label in (("sunrise", "🌅", "Rise"), ("sunset", "🌇", "Set")):
+        for key, icon, label in (("sunrise", "🌅", "Sunrise"), ("sunset", "🌇", "Sunset")):
             when = parse(d.get(key))
             if when and now <= when < end:
                 events.append((when, icon, label))
-    cells = ['<li class="wx-lbl" aria-hidden="true">24h</li>']
+    cells = []
     for i, h in enumerate(hours):
         when = parse(h["time"])
         rain = h.get("rain") or 0
-        cells.append(f'<li{" class=now" if i == 0 else ""}><small>{"Now" if i == 0 else clock(when, False)}</small>'
-                     f'<span class="ic">{h["icon"]}</span><b>{deg(h.get("temp"))}</b><i>{f"{rain}%" if rain >= 20 else ""}</i></li>')
+        drop = f'<i>{rain}%</i>' if rain >= 20 else "<i></i>"
+        cells.append(f'<li><small>{"Now" if i == 0 else clock(when, False)}</small><span class="ic">{h["icon"]}</span>'
+                     f'<b>{deg(h.get("temp"))}</b>{drop}</li>')
         for ev in [e for e in events if when <= e[0] < when + timedelta(hours=1)]:
-            cells.append(f'<li class="wx-ev"><small>{clock(ev[0]).replace(" AM", "").replace(" PM", "")}</small>'
-                         f'<span class="ic">{ev[1]}</span><b>{ev[2]}</b><i></i></li>')
+            cells.append(f'<li class="wx-ev"><small>{clock(ev[0])}</small><span class="ic">{ev[1]}</span>'
+                         f'<b>{ev[2]}</b><i></i></li>')
     return f'<ol class="wx-hours" aria-label="Next 24 hours">{"".join(cells)}</ol>'
 
 
@@ -136,19 +154,27 @@ def mini_html(w, now):
 def days_html(w, now):
     today = now.strftime("%Y-%m-%d")
     days = [d for d in w.get("days") or [] if d.get("date", "") >= today]
-    if not days:
+    known = [v for d in days for v in (d.get("high"), d.get("low")) if v is not None]
+    if not days or not known:
         return ""
-    cells = ['<li class="wx-lbl" aria-hidden="true">10d</li>']
+    lo_all, hi_all = min(known), max(known)
+    span = max(1.0, hi_all - lo_all)
+    cells = []
     for i, d in enumerate(days):
         try:
             name = "Today" if i == 0 and d["date"] == today else datetime.strptime(d["date"], "%Y-%m-%d").strftime("%a")
         except (KeyError, ValueError):
             continue
+        hi, lo = d.get("high"), d.get("low")
+        bar = ""
+        if hi is not None and lo is not None:
+            top, bottom = (hi_all - hi) / span * 100, (lo - lo_all) / span * 100
+            bar = f'<span class="wx-bar"><span style="top:{top:.0f}%;bottom:{bottom:.0f}%"></span></span>'
         rain = d.get("rain") or 0
-        wind = f'{round(d["wind"])} mph' if d.get("wind") is not None else ""
+        wind = f'<em>{round(d["wind"])} mph</em>' if d.get("wind") is not None else ""
         cells.append(f'<li><small>{name}</small><span class="ic">{d.get("icon", "")}</span>'
-                     f'<b>{deg(d.get("high"))}<span class="lo">{deg(d.get("low"))}</span></b>'
-                     f'<i>{f"{rain}%" if rain >= 20 else ""}</i><em>{wind}</em></li>')
+                     f'<i>{f"{rain}%" if rain >= 20 else ""}</i><b>{deg(hi)}</b>{bar}<span class="lo">{deg(lo)}</span>'
+                     f'{wind}</li>')
     return f'<ol class="wx-days" aria-label="10-day forecast">{"".join(cells)}</ol>'
 
 
@@ -164,82 +190,137 @@ def top_html(extras):
     tomorrow = days[at + 1] if at is not None and at + 1 < len(days) else None
     hi = deg(today["high"]) if today and today.get("high") is not None else deg(w.get("high"))
     lo = deg(today["low"]) if today and today.get("low") is not None else deg(w.get("low"))
-    line = []
-    if w.get("feels") is not None and w["feels"] != w["temp"]:
-        line.append(f"Feels {w['feels']}°")
-    line.append(f"H {hi} L {lo}")
+    feels = (f"<span>Feels like {w['feels']}°</span>" if w.get("feels") is not None and w["feels"] != w["temp"]
+             else "")
     rain = (today or {}).get("rain") or 0
-    if rain >= 20:
-        line.append(f"{rain}% rain")
-    return (f'<section class="wx {sky(w)} folded" id="wx" aria-label="Seattle weather">'
-            f'<a class="wx-now" href="{FORECAST_URL}" rel="noopener noreferrer" title="Forecast from the National Weather Service">'
-            f'<span class="ic">{w["icon"]}</span><span class="wx-temp">{w["temp"]}°</span>'
-            f'<span class="wx-desc"><b>{esc(w["words"])} <span>· Seattle</span></b><small>{" · ".join(line)}</small></span></a>'
-            f'{mini_html(w, now)}'
-            '<button type="button" class="wx-fold" aria-label="Show the full forecast" aria-expanded="false">'
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>'
-            f'{meta_html(w, today, tomorrow, now)}'
-            '<div class="wx-tabs" role="tablist">'
+    rain = f" · {rain}% rain" if rain >= 20 else ""
+    fold_bits = [f"{w['icon']} {w['temp']}°", f"H {hi} L {lo}"]
+    if w.get("wind") is not None:
+        fold_bits.append(f"💨 {w['wind']} mph")
+    rise, set_ = parse((today or {}).get("sunrise")), parse((today or {}).get("sunset"))
+    if rise and set_:
+        nxt = parse((tomorrow or {}).get("sunrise")) or rise
+        fold_bits.append(f"🌇 {clock(set_)}" if rise <= now <= set_ else f"🌅 {clock(rise if now < rise else nxt)}")
+    line = [f"Feels {w['feels']}°"] if w.get("feels") is not None and w["feels"] != w["temp"] else []
+    line.append(f"H {hi} L {lo}")
+    if ((today or {}).get("rain") or 0) >= 20:
+        line.append(f"{today['rain']}% rain")
+    bar = (f'<div class="wxb"><a class="wxb-now" href="{FORECAST_URL}" rel="noopener noreferrer" '
+           'title="Forecast from the National Weather Service">'
+           f'<span class="ic">{w["icon"]}</span><span class="wxb-temp">{w["temp"]}°</span>'
+           f'<span class="wxb-desc"><b>{esc(w["words"])} <span>· Seattle</span></b><small>{" · ".join(line)}</small></span></a>'
+           f'{mini_html(w, now)}'
+           '<button type="button" class="wxb-open" aria-label="Show the full forecast" aria-expanded="false">'
+           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>')
+    return (f'<section class="wx {sky(w)} folded" id="wx" aria-label="Seattle weather">{bar}'
+            '<div class="wx-head"><span class="wx-place"><span aria-hidden="true">📍</span>Seattle</span>'
+            f'<span class="wx-fold-line">{esc(" · ".join(fold_bits))}</span>'
+            f'<a class="wx-src" href="{FORECAST_URL}" rel="noopener noreferrer">NWS forecast ›</a>'
+            '<button type="button" class="wx-fold" aria-label="Back to the one-line view" aria-expanded="true">'
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>'
+            '<div class="wx-body"><div class="wx-left">'
+            f'<div class="wx-now"><span class="ic">{w["icon"]}</span><span class="wx-temp">{w["temp"]}°</span>'
+            f'<span class="wx-desc"><b>{esc(w["words"])}</b><small>{feels}<span>H {hi} · L {lo}{rain}</span></small></span></div>'
+            f'<div class="wx-tiles">{sun_tile(today, tomorrow, now)}{wind_tile(w, today)}</div></div>'
+            '<div class="wx-right"><div class="wx-tabs" role="tablist">'
             '<button type="button" role="tab" aria-selected="true" data-wx="hours">Hourly</button>'
             '<button type="button" role="tab" aria-selected="false" data-wx="days">10-day</button></div>'
-            f'<div class="wx-strips">{hours_html(w, now)}{days_html(w, now)}</div></section>'
+            f'<h3 class="wx-lbl">Next 24 hours</h3>{hours_html(w, now)}'
+            f'<h3 class="wx-lbl">10 days</h3>{days_html(w, now)}</div></div></section>'
             + WEATHER_JS)
 
 
 WEATHER_CSS = """<style>
-.wx{--wxg1:#4f97dd;--wxg2:#2a64ad;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;
- grid-template-areas:"now now" "meta tabs" "strips strips";align-items:center;gap:6px 10px;margin:10px 0 2px;
- padding:8px 12px 6px 14px;border-radius:16px;color:#fff;background:linear-gradient(155deg,var(--wxg1),var(--wxg2));
- box-shadow:0 1px 8px rgba(20,40,80,.16);overflow:hidden}
+.wx{--wxg1:#4f97dd;--wxg2:#2a64ad;position:relative;margin:12px 0 2px;padding:12px 16px 10px;border-radius:18px;color:#fff;
+ background:linear-gradient(155deg,var(--wxg1),var(--wxg2));box-shadow:0 2px 14px rgba(20,40,80,.18);overflow:hidden}
+.wx::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:radial-gradient(120% 90% at 100% 0,rgba(255,255,255,.16),rgba(255,255,255,0) 60%)}
 .wx.cloud{--wxg1:#7a8ba1;--wxg2:#45536a}
 .wx.rain{--wxg1:#566a84;--wxg2:#283446}
 .wx.snow{--wxg1:#93a9c2;--wxg2:#5a7190}
 .wx.storm{--wxg1:#4b4770;--wxg2:#1f1c35}
 .wx.night{--wxg1:#1f2b4d;--wxg2:#0b1226}
+.wx>*{position:relative;z-index:1}
+.wx small{font-size:12.5px;opacity:.82}
 .wx .ic{line-height:1;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
-.wx-now{grid-area:now;display:flex;align-items:center;gap:8px;min-width:0;padding-right:34px;color:#fff}
-.wx-now .ic{font-size:28px}
-.wx-temp{font-size:32px;font-weight:300;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
-.wx-desc{display:flex;flex-direction:column;min-width:0;line-height:1.25}
-.wx-desc b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wx-desc b span{font-weight:400;opacity:.75}
-.wx-desc small{font-size:12.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wx-fold{position:absolute;top:8px;right:10px;z-index:1;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;
+.wx-head{display:flex;align-items:center;gap:10px;min-height:28px}
+.wx-place{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;letter-spacing:.2px}
+.wx-place span{font-size:13px}
+.wx-fold-line{display:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;opacity:.9}
+.wx-src{margin-left:auto;color:rgba(255,255,255,.8);font-size:12.5px;font-weight:600;white-space:nowrap}
+.wx-src:hover{color:#fff;text-decoration:underline}
+.wx-fold{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:50%;
  background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
-.wx-fold svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;
+.wx-fold svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;
  transition:transform .2s}
-.wx-meta{grid-area:meta;display:flex;flex-wrap:wrap;gap:2px 12px;min-width:0;font-size:12.5px;line-height:1.35}
-.wx-meta span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.wx-meta em{font-style:normal;opacity:.72}
-.wx-arw{width:11px;height:11px;fill:#fff}
-.wx-tabs{grid-area:tabs;display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(0,0,0,.2)}
-.wx-tabs button{padding:3px 10px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.85);font:inherit;
- font-size:12px;font-weight:600;cursor:pointer}
+.wx-body{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.wx-now{display:flex;align-items:center;gap:12px}
+.wx-now .ic{font-size:44px}
+.wx-temp{font-size:54px;font-weight:200;line-height:1;letter-spacing:-2px;font-variant-numeric:tabular-nums}
+.wx-desc{display:flex;flex-direction:column;gap:3px;min-width:0}
+.wx-desc b{font-size:18px;font-weight:600}
+.wx-desc small{display:flex;flex-wrap:wrap;column-gap:8px;font-size:13px}
+.wx-desc small span{white-space:nowrap}
+.wx-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.wx-tile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 12px 9px;border-radius:14px;
+ background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.wx-tile b{font-size:15px;font-weight:600;white-space:nowrap}
+.wx-tile small{font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-sun{display:grid;grid-template-columns:52px 1fr;column-gap:10px;align-items:center}
+.wx-sun svg{grid-row:span 3;width:52px;height:26px}
+.wx-arc{fill:none;stroke:rgba(255,255,255,.55);stroke-width:1.6;stroke-dasharray:3 4}
+.wx-horizon{stroke:rgba(255,255,255,.35);stroke-width:1}
+.wx-sundot{fill:#ffd65a;filter:drop-shadow(0 0 5px rgba(255,214,90,.9))}
+.wx-sundot.down{fill:rgba(255,214,90,.55);filter:none}
+.wx-wind{display:grid;grid-template-columns:42px 1fr;column-gap:10px;align-items:center}
+.wx-wind svg{grid-row:span 3;width:42px;height:42px}
+.wx-ring{fill:rgba(255,255,255,.08);stroke:rgba(255,255,255,.45);stroke-width:1.4}
+.wx-wind text{fill:rgba(255,255,255,.85);font:700 7.5px -apple-system,"Segoe UI",sans-serif}
+.wx-arrow{fill:#fff}
+.wx-tabs{display:flex;gap:4px;width:max-content;padding:3px;border-radius:999px;background:rgba(0,0,0,.18)}
+.wx-tabs button{padding:5px 14px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.85);font:inherit;
+ font-size:13px;font-weight:600;cursor:pointer}
 .wx-tabs button[aria-selected=true]{background:rgba(255,255,255,.95);color:#1d2a3d}
-.wx-strips{grid-area:strips;min-width:0;margin:0 -12px 0 -14px}
-.wx-hours,.wx-days{display:flex;margin:0;padding:0 8px;list-style:none;overflow-x:auto;scrollbar-width:none;
- overscroll-behavior-x:contain}
+.wx-lbl{display:none;margin:0 0 4px;font-size:11.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;opacity:.75}
+.wx-hours,.wx-days{display:flex;gap:2px;margin:8px -18px 0;padding:0 14px 4px;list-style:none;overflow-x:auto;
+ scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x proximity}
 .wx-hours::-webkit-scrollbar,.wx-days::-webkit-scrollbar{display:none}
-.wx-hours li,.wx-days li{flex:none;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:44px;
- padding:3px 2px;border-radius:10px;font-variant-numeric:tabular-nums;line-height:1.2}
-.wx-strips small{font-size:11px;opacity:.8;white-space:nowrap}
-.wx-strips .ic{font-size:18px;margin:1px 0}
-.wx-strips b{font-size:13.5px;font-weight:600;white-space:nowrap}
-.wx-strips i{min-height:12px;color:#a9dcff;font-size:10.5px;font-style:normal;font-weight:700;line-height:12px}
-.wx-hours li.now{background:rgba(255,255,255,.14)}
-.wx-hours .wx-ev b{font-size:11.5px;font-weight:600}
-.wx-days li{min-width:54px}
-.wx-days li:nth-child(2) small{font-weight:700;opacity:1}
-.wx-days .lo{margin-left:4px;font-weight:400;opacity:.7}
-.wx-days em{font-size:10px;font-style:normal;opacity:.65;white-space:nowrap}
-.wx-days i{min-height:0}
-.wx-days i:empty{display:none}
-.wx-lbl{display:none!important}
+.wx-hours li,.wx-days li{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:52px;
+ padding:6px 3px 4px;border-radius:12px;scroll-snap-align:start;font-variant-numeric:tabular-nums}
+.wx-hours li:first-child{background:rgba(255,255,255,.14)}
+.wx-hours .ic{font-size:22px}
+.wx-hours b,.wx-days b{font-size:16px;font-weight:600}
+.wx-hours i,.wx-days i{min-height:13px;line-height:13px;color:#a9dcff;font-size:11.5px;font-style:normal;font-weight:700}
+.wx-hours .wx-ev{min-width:66px}
+.wx-hours .wx-ev b{font-size:13px;font-weight:600}
+.wx-days li{min-width:62px}
+.wx-days .ic{font-size:22px}
+.wx-days li:first-child small{font-weight:700;opacity:1}
+.wx-bar{position:relative;width:6px;height:34px;border-radius:3px;background:rgba(0,0,0,.2)}
+.wx-bar span{position:absolute;left:0;right:0;min-height:6px;border-radius:3px;background:linear-gradient(#ffcf6b,#8fd0ff)}
+.wx-days .lo{font-size:14px;opacity:.75}
+.wx-days em{font-size:11px;font-style:normal;opacity:.7;white-space:nowrap}
+.wx-right{min-width:0}
 .wx [data-pane]:not([data-pane=on]){display:none}
-/* folded (the default since 2026-12-11): the "now" line with the hourly strip beside it (under it on a phone) */
-.wx-mini{display:none}
-.wx.folded{grid-template-areas:"now now" "mini mini";padding-bottom:7px;row-gap:4px}
-.wx.folded .wx-mini{grid-area:mini;display:flex;gap:4px;min-width:0;margin:0 -12px 0 -14px;padding:0 12px 1px;list-style:none;
+/* folded (the default): the one-line bar */
+.wxb{display:none}
+.wx.folded{padding:8px 12px 7px 14px;border-radius:16px}
+.wx.folded::after{display:none}
+.wx.folded .wx-head,.wx.folded .wx-body{display:none}
+.wx.folded .wxb{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"now open" "mini mini";
+ align-items:center;gap:4px 10px}
+.wxb-now{grid-area:now;display:flex;align-items:center;gap:8px;min-width:0;color:#fff}
+.wxb-now .ic{font-size:28px}
+.wxb-temp{font-size:32px;font-weight:300;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.wxb-desc{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.wxb-desc b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wxb-desc b span{font-weight:400;opacity:.75}
+.wxb-desc small{font-size:12.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){.wxb-desc b span{display:none}}
+.wxb-open{grid-area:open;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;
+ background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.wxb-open svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.wx-mini{grid-area:mini;display:flex;gap:4px;min-width:0;margin:0 -12px 0 -14px;padding:0 12px 1px;list-style:none;
  overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
 .wx-mini::-webkit-scrollbar{display:none}
 .wx-mini li{flex:none;display:flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;
@@ -249,29 +330,26 @@ WEATHER_CSS = """<style>
 .wx-mini .ic{font-size:15px}
 .wx-mini b{font-size:13.5px;font-weight:600}
 .wx-mini i{color:#a9dcff;font-size:10.5px;font-style:normal;font-weight:700}
-@media (max-width:640px){.wx-desc b span{display:none}}
-.wx.folded .wx-meta,.wx.folded .wx-tabs,.wx.folded .wx-strips{display:none}
-.wx:not(.folded) .wx-mini{display:none}
-.wx.folded .wx-fold svg{transform:rotate(180deg)}
 @media (min-width:980px){
- .wx{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"now meta" "strips strips";
-  column-gap:22px;padding:8px 14px 6px 18px}
- .wx-now{padding-right:0}
- .wx-meta{justify-content:flex-end;padding-right:36px;font-size:13px}
+ .wx.folded{padding:8px 14px 8px 18px}
+ .wx.folded .wxb{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"now mini open";column-gap:22px}
+ .wx-mini{margin:0;padding:0;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}}
+@media (max-width:420px){.wx{padding:10px 14px 8px}.wx-hours,.wx-days{margin:8px -14px 0;padding:0 10px 2px}
+ .wx-now .ic{font-size:40px}.wx-temp{font-size:48px}.wx-tiles{gap:8px;margin-top:8px}.wx-tile{padding:8px 10px}
+ .wx-sun,.wx-wind{grid-template-columns:36px 1fr;column-gap:8px}.wx-sun svg{width:36px;height:18px}.wx-wind svg{width:36px;height:36px}
+ .wx-tile b{font-size:14px}.wx-tile small{font-size:11.5px}}
+@media (min-width:980px){
+ .wx{padding:16px 22px 14px}
+ .wx-body{display:grid;grid-template-columns:minmax(300px,340px) minmax(0,1fr);gap:24px;align-items:start}
+ .wx-tiles{grid-template-columns:1fr;gap:8px}
+ .wx-bar{height:28px}
+ .wx-right{padding-left:24px;border-left:1px solid rgba(255,255,255,.18)}
  .wx-tabs{display:none}
- .wx-strips{display:flex;flex-direction:column;gap:2px;margin:0 -14px 0 -18px}
+ .wx-lbl{display:block}
  .wx [data-pane]{display:flex!important}
- .wx-hours,.wx-days{padding:0 12px}
- .wx-lbl{display:flex!important;justify-content:center;min-width:34px!important;font-size:10.5px;font-weight:700;
-  letter-spacing:.6px;text-transform:uppercase;opacity:.6}
- .wx-days li{flex:0 0 116px;flex-direction:row;flex-wrap:wrap;justify-content:center;column-gap:6px;padding:4px 4px}
- .wx-days li small{width:100%;text-align:center}
- .wx-days em{width:100%;text-align:center}
- .wx.folded{grid-template-areas:"now mini";padding-bottom:8px}
- .wx.folded .wx-mini{margin:0;padding:0 34px 0 0;
-  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 60px),transparent calc(100% - 34px));
-  mask-image:linear-gradient(to right,#000 calc(100% - 60px),transparent calc(100% - 34px))}
- .wx.folded .wx-fold{top:50%;margin-top:-14px}}
+ .wx-hours,.wx-days{margin:0 0 10px;padding:0 0 2px}
+ .wx-hours li,.wx-days li{padding:6px 4px}}
 </style>"""
 
 # Tabs (phones), folding (remembered on the device), and drag-to-scroll the strips with a mouse.
@@ -286,11 +364,10 @@ if(pick==='days')show('days');
 wx.querySelectorAll('.wx-tabs button').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.wx);
  try{localStorage.setItem('wxTab',b.dataset.wx)}catch(e){}})});
 var fold=wx.querySelector('.wx-fold');
-function setFold(on){wx.classList.toggle('folded',on);fold.setAttribute('aria-expanded',!on);
- fold.setAttribute('aria-label',on?'Show the full forecast':'Back to the one-line view')}
-try{setFold(localStorage.getItem('wxOpen')!=='1')}catch(e){}
-fold.addEventListener('click',function(){var on=!wx.classList.contains('folded');setFold(on);
- try{localStorage.setItem('wxOpen',on?'0':'1')}catch(e){}});
+function setFold(on){wx.classList.toggle('folded',on);try{localStorage.setItem('wxOpen',on?'0':'1')}catch(e){}}
+try{wx.classList.toggle('folded',localStorage.getItem('wxOpen')!=='1')}catch(e){}
+fold.addEventListener('click',function(){setFold(true)});
+wx.querySelector('.wxb-open').addEventListener('click',function(){setFold(false)});
 [hours,days,wx.querySelector('.wx-mini')].forEach(function(s){if(!s)return;var down=false,x0=0,s0=0;
  s.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;down=true;x0=e.clientX;s0=s.scrollLeft});
  addEventListener('pointermove',function(e){if(down)s.scrollLeft=s0-(e.clientX-x0)});
