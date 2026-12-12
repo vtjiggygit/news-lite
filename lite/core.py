@@ -1306,9 +1306,10 @@ _settings = load_settings()
 # The "More outlets" feature flag: whether devices that haven't flipped the switch list the outlets added on
 # 2026-11-19. Off until they're enabled for everyone ("more_outlets_default": true in settings.local.json).
 MORE_OUTLETS_DEFAULT = bool(_settings.get("more_outlets_default", False))
-# The "Weather on top" feature flag (2026-12-11): whether devices that haven't flipped its switch get the weather
-# panel at the top of the home and section pages. Off until enabled ("weather_top_default": true).
-WEATHER_TOP_DEFAULT = bool(_settings.get("weather_top_default", False))
+# "Weather on top" (2026-12-11): whether devices that haven't flipped its switch get the weather panel at the top
+# of the home and section pages. On for everyone since 2026-12-11 (the user's call); each device can turn it off
+# under Beta in the menu. "weather_top_default": false in settings.local.json turns it off by default again.
+WEATHER_TOP_DEFAULT = bool(_settings.get("weather_top_default", True))
 PIN = str(os.environ.get("NEWS_LITE_PIN") or _settings.get("pin") or "")
 # The cookie holds a signature over the PIN, so changing the PIN signs every device out.
 AUTH_TOKEN = hmac.new(bytes.fromhex(_settings["cookie_key"]), f"news-lite-pin:{PIN}".encode(),

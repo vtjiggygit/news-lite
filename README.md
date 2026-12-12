@@ -55,8 +55,8 @@ pills beside it (under it on a phone). The ⌄ button opens the full panel: sunr
 compass arrow, the next 24 hours (with sunrise/sunset in place) and 10 days (high/low bars, rain chance, peak
 wind); Hourly / 10-day tabs on phones, both on wide screens. Open or not is remembered per device (localStorage
 wxOpen). With it on, the weather card in the grid goes away. Per-device switch "Weather on top" under Beta in the
-☰ menu (`/weather?on=1|0`, cookie `lite_weather_top`); the default for devices that haven't flipped it is
-`"weather_top_default"` in settings.local.json (false). Check: `python scratch/weather_ui.py [base]`.
+☰ menu (`/weather?on=1|0`, cookie `lite_weather_top`); it is on by default for everyone since
+2026-12-11 (`"weather_top_default"` in settings.local.json, true; false turns it off by default). Check: `python scratch/weather_ui.py [base]`.
 
 **Live scores** (`lite/scores.py`): two cards on the MSN page, from ESPN's public JSON feeds.
 - **NFL**: this week's games from the NFL scoreboard: on now, then coming up, then finished. The Seahawks come
