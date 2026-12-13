@@ -10,3 +10,4 @@ scores_state.json
 scores_state.json.tmp
 .venv-*/
 restart.request
+hang_strikes.txt
