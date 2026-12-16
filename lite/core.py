@@ -819,6 +819,16 @@ FOOTER = ('<footer class="foot"><a href="#" onclick="scrollTo({top:0,behavior:\'
           '<button type="button" class="totop" aria-label="Back to top" hidden>↑</button>'
           "<script>(function(){var b=document.querySelector('.totop');if(!b)return;function f(){b.hidden=scrollY<innerHeight*2}"
           "addEventListener('scroll',f,{passive:true});f();b.onclick=function(){scrollTo({top:0,behavior:'smooth'})}})()</script>")
+
+
+def footer(next_href=""):
+    """The links at the very bottom of a page; an article's also has the story after it."""
+    if not next_href:
+        return FOOTER
+    link = f'<a class="fnext" href="{html.escape(next_href)}" onclick="{NEXT_JS}">Next article ›</a>'
+    return FOOTER.replace('<a href="/search">Search</a>', '<a href="/search">Search</a>' + link, 1)
+
+
 # The ☰ menu (pages without a Back button): an empty drawer filled from /menu when it's first opened (lite/menu.py).
 # Opening it adds a history entry, so the phone's Back button closes it; a link chosen in it first takes that entry
 # back off, so Back from the page it opens returns here.
@@ -852,7 +862,7 @@ d.addEventListener('click',function(e){var a=e.target.closest('a[href]');if(a)le
 d.addEventListener('submit',function(e){var f=e.target;leave(f.action+'?'+new URLSearchParams(new FormData(f)),e)});
 addEventListener('pageshow',function(e){if(e.persisted)shut()});})()</script>"""
 
-def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, layout="", menu=True):
+def page_html(site, title, content, back=False, right="", show_search=True, back_to=None, layout="", menu=True, next_href=""):
     """The shell around every page. `site` is the outlet (None for the landing page and hub-level pages);
     `back_to` is where Back leads when there's no history to return to (default: the outlet's front page);
     `layout` is a class for <body> ("msn" also puts a search box in the bar on wide screens); `menu` adds the
@@ -895,7 +905,7 @@ def page_html(site, title, content, back=False, right="", show_search=True, back
 </head><body{f' class="{layout}"' if layout else ""}>
 <div class="bar">{back_link}{menu_button}<a class="brand" href="{home}">{brand}</a>{hub_search}<span class="spacer"></span>{tools}</div>
 <main>{content}</main>
-{FOOTER if menu else ""}{DRAWER + MENU_JS if with_menu else ""}</body></html>"""
+{footer(next_href) if menu else ""}{DRAWER + MENU_JS if with_menu else ""}</body></html>"""
 
 
 def anchor(name):
@@ -1151,7 +1161,8 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
         parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
         parts.extend(story_row(st) for st in stories)
     parts.append(LAST_READ_JS.format(home=list_page or site.home))
-    return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page)
+    return page_html(site, a["title"], "".join(parts), back=True, right=next_button, back_to=list_page,
+                     next_href=up_next[1]["link"] if up_next else "")
 
 
 # --------------------------------------------------------------------------- search across every outlet
@@ -1259,7 +1270,8 @@ def render_error(site, message, original=None, up_next=None):
                  f'<span class="t"><small>Up next · {html.escape(section)}</small>{html.escape(nxt["title"])}</span>'
                  f'<span class="arrow" aria-hidden="true">›</span></a>')
     title = f"{site.brand} Lite" if site else "News Lite"
-    return page_html(site, title, f'<div class="err"><p>{html.escape(message)}</p>{link}</div>', back=True)
+    return page_html(site, title, f'<div class="err"><p>{html.escape(message)}</p>{link}</div>', back=True,
+                     next_href=up_next[1]["link"] if up_next else "")
 
 
 def render_pin(next_path, message=""):
