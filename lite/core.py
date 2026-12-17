@@ -1256,8 +1256,9 @@ def render_search(site, query, page=1, results=None):
 
 def readable(site, link):
     """Whether Next should go to this story: not one that opens on the outlet's own site (WSJ) and not one
-    already found to be for subscribers only."""
-    return not site.opens_on_site and link not in (getattr(site, "paid", None) or ())
+    already found to be for subscribers only, or not to be an article at all."""
+    return (not site.opens_on_site and link not in (getattr(site, "paid", None) or ())
+            and link not in (getattr(site, "unreadable", None) or ()))
 
 
 def render_error(site, message, original=None, up_next=None):

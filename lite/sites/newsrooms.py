@@ -63,10 +63,15 @@ class FeedFront(Site):
         return self.__dict__.setdefault("_listed", {})
 
     def front(self):
-        sections, seen = [], set()
+        sections, seen, failed = [], set(), None
         for name, url in self.feeds:
             stories = []
-            for item in feed_items(self.fetcher.get(url, accept="application/rss+xml, application/atom+xml, */*")[1]):
+            try:  # one broken feed (Business Standard's Markets, 2026-12-16) mustn't take down the others
+                items = feed_items(self.fetcher.get(url, accept="application/rss+xml, application/atom+xml, */*")[1])
+            except Exception as e:
+                failed = failed or e
+                continue
+            for item in items:
                 link = self.local_link(item["link"])
                 if not link or link in seen or not item["title"] or item.get("premium"):
                     continue  # (a subscriber story can't be read here)
@@ -78,6 +83,8 @@ class FeedFront(Site):
                 stories.append(st)
             if stories:
                 sections.append((name, stories))
+        if failed and not sections:
+            raise failed
         return {"sections": sections}
 
     def article(self, path):

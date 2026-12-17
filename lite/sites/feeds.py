@@ -28,19 +28,21 @@ def _when(text):
 
 
 HTML_ENTITY = re.compile(r"&([A-Za-z][A-Za-z0-9]*);")
+BARE_AMP = re.compile(r"&(?!#[0-9]+;|#[xX][0-9a-fA-F]+;|[A-Za-z][A-Za-z0-9]*;)")
 XML_ENTITIES = {"amp", "lt", "gt", "quot", "apos"}
 
 
 def _numeric_entities(xml):
     """HTML named entities ("&ntilde;", which Business Standard's feed uses) as numeric references, which XML
-    knows; an unknown name is escaped so it shows as text."""
+    knows; an unknown name is escaped so it shows as text. So is a bare "&" (BS's Markets feed, 2026-12-16:
+    "wire & cable stocks" in a <media:title>)."""
     def fix(m):
         name = m.group(1)
         if name in XML_ENTITIES:
             return m.group(0)
         code = html.entities.name2codepoint.get(name)
         return f"&#{code};" if code else f"&amp;{name};"
-    return HTML_ENTITY.sub(fix, xml)
+    return HTML_ENTITY.sub(fix, BARE_AMP.sub("&amp;", xml))
 
 
 def feed_items(xml):

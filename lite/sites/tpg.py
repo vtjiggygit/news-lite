@@ -62,6 +62,8 @@ class PointsGuy(Site):
         super().__init__()
         self.posts = {}       # source path -> the feed item (with its full text), kept as stories leave the feed
         self.feed_loaded = 0
+        self.unreadable = set()  # our links found not to be articles (the 2027 trends report microsite): kept off
+                                 # the front and skipped by Next from then on
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(ORIGIN, url or ""))
@@ -110,6 +112,7 @@ class PointsGuy(Site):
         soup = BeautifulSoup(self.fetcher.get(ORIGIN + "/")[1], "lxml")
         stories = link_stories(soup.body or soup, self.local_link, skip=soup.find_all(["nav", "footer", "header"]),
                                base=ORIGIN)
+        stories = [st for st in stories if st["link"] not in self.unreadable]
         try:
             feed = self.feed()
         except Exception:
@@ -140,6 +143,7 @@ class PointsGuy(Site):
         if body is None or len(body.get_text(strip=True)) < 200:
             item = self.feed().get(self.key_of(path))
             if not item or not item.get("content"):
+                self.unreadable.add(self.local_link(ORIGIN + path))
                 raise NotAnArticle(path)
             body = BeautifulSoup(item["content"], "lxml").body
         for img in body.find_all("img"):
