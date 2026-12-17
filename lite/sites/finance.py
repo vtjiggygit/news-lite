@@ -84,7 +84,9 @@ class YahooFinance(HtmlOutlet):
         final_url, page = self.fetcher.get(self.origin + path)
         soup = BeautifulSoup(page, "lxml")
         ld = ld_json(soup, ARTICLE_TYPES)
-        parts = soup.select(".bodyItems-wrapper")
+        # Yahoo serves two article layouts at random (2026-12-16): the older one's .bodyItems-wrapper, or one with
+        # hashed class names whose body is marked data-testid="articleContent.body"
+        parts = soup.select(".bodyItems-wrapper") or soup.select("[data-testid='articleContent.body']")
         if not ld or not parts:
             raise NotAnArticle(path)
         byline, published, image = ld_fields(ld)
