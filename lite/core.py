@@ -1940,6 +1940,12 @@ def make_handler(sites):
                 if exc.code in (404, 410):
                     return self.send_html(render_error(site, "This story isn't available anymore.", original, nxt()),
                                           404)
+                if exc.code in (401, 403) and original and site:
+                    # The outlet's bot check refused our server (Slashdot's Cloudflare on an older story, 2026-12-16)
+                    self.log_error("%s refused: %r", self.path, exc)
+                    return self.send_html(render_error(
+                        site, f"{site.name} isn't letting News Lite read this story right now, so it opens there.",
+                        original, nxt()), 404)
                 self.log_error("%s failed: %r", self.path, exc)
                 return self.send_html(render_error(site, error, original, nxt()), 502)
             except Exception as exc:

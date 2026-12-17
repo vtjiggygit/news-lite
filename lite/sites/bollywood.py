@@ -64,7 +64,9 @@ class Koimoi(FeedOnlySite):
     origin = "https://www.koimoi.com"
     group = "Bollywood"
     feed_url = "https://www.koimoi.com/feed/"
-    post_path = re.compile(r"/(?:[a-z0-9-]+/)+[a-z0-9-]+/?")
+    # Stories are /box-office/…, /reviews/…, /bollywood-news/…; /movie/<name>/ pages (and tag, author and
+    # category lists) aren't, so links to them in a story open on Koimoi
+    post_path = re.compile(r"/(?!(?:movies?|celebrit(?:y|ies)|tag|category|author|page)/)(?:[a-z0-9-]+/)+[a-z0-9-]+/?")
     body_drop = ["[class*=related]", "[class*=also-read]"]
     junk_text = re.compile(r"(?i)^(?:must read:|also read:|follow us:|for more such)|appeared first on koimoi")
 
