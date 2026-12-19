@@ -302,7 +302,8 @@ def weather_html(extras):
         lo = round(d["low"]) if d.get("low") is not None else "–"
         days.append(f'<span class="day"><b>{name}</b><span class="ic">{d.get("icon", "")}</span>{hi}°<small>{lo}°</small></span>')
     hi_lo = (f'H {round(w["high"])}° · L {round(w["low"])}°' if w.get("high") is not None and w.get("low") is not None else "")
-    rain = f' · {w["rain"]}% rain' if (w.get("rain") or 0) >= 20 else ""
+    words = weather_mod.rain_words((w.get("days") or [None])[0])
+    rain = f" · {words}" if words else ""
     return (f'<a class="mc mweather {sky}" href="{FORECAST_URL}" rel="noopener noreferrer">'
             f'<h2 class="mh"><span aria-hidden="true">🌲</span>Seattle</h2>'
             f'<span class="now"><span class="ic">{w["icon"]}</span><span class="temp">{w["temp"]}°</span>'

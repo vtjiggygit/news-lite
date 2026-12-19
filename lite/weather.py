@@ -7,8 +7,8 @@ it makes no requests of its own:
 - now: icon, temperature, conditions, feels-like, today's high and low;
 - sun: sunrise and sunset on an arc that shows where the sun is, and the length of the day;
 - wind: speed and gusts, with a compass arrow pointing the way it blows;
-- hourly: the next 24 hours (temperature, sky, chance of rain), with sunrise and sunset in their places;
-- daily: ten days, each with its high and low on a bar scaled to the ten days' range.
+- hourly: the next 24 hours (temperature, sky, chance and inches of rain), with sunrise and sunset in their places;
+- daily: ten days, each with its chance and inches of rain (snow is its own line), and its high and low on a bar scaled to the ten days' range.
 
 By default (2026-12-11) it is a one-line bar: the "now" summary with the next 24 hours as small pills beside it
 (under it on a phone). The ⌄ button opens the full panel above (the user's choice after trying a compact
@@ -68,6 +68,32 @@ def deg(value):
     return f"{round(value)}°" if value is not None else "–"
 
 
+def rain_amount(item):
+    """"0.11 in": the rain forecast for a day or an hour, or "" for none."""
+    inches = (item or {}).get("rain_in") or 0
+    return f"{inches:.2f} in" if inches >= .005 else ""
+
+
+def snow_amount(item):
+    inches = (item or {}).get("snow_in") or 0
+    return f"{inches:.1f} in" if inches >= .05 else ""
+
+
+def rain_words(day):
+    """"83% rain, 0.11 in": the day's chance of rain and how much of it, whichever there are."""
+    chance, amount = (day or {}).get("rain") or 0, rain_amount(day)
+    if chance >= 20:
+        return f"{chance}% rain" + (f", {amount}" if amount else "")
+    return f"{amount} rain" if amount else ""
+
+
+def amount_lines(item, snowy):
+    """The cell's rain amount, and (when the strip has any snow) a line for its snow."""
+    snow = snow_amount(item)
+    return (f'<i class="amt">{rain_amount(item)}</i>'
+            + (f'<i class="amt snow">{f"❄ {snow}" if snow else ""}</i>' if snowy else ""))
+
+
 def sun_tile(today, tomorrow, now):
     rise, set_ = parse((today or {}).get("sunrise")), parse((today or {}).get("sunset"))
     if not rise or not set_:
@@ -125,13 +151,13 @@ def hours_html(w, now):
             when = parse(d.get(key))
             if when and now <= when < end:
                 events.append((when, icon, label))
-    cells = []
+    cells, snowy = [], any(snow_amount(h) for h in hours)
     for i, h in enumerate(hours):
         when = parse(h["time"])
         rain = h.get("rain") or 0
         drop = f'<i>{rain}%</i>' if rain >= 20 else "<i></i>"
         cells.append(f'<li><small>{"Now" if i == 0 else clock(when, False)}</small><span class="ic">{h["icon"]}</span>'
-                     f'<b>{deg(h.get("temp"))}</b>{drop}</li>')
+                     f'<b>{deg(h.get("temp"))}</b>{drop}{amount_lines(h, snowy)}</li>')
         for ev in [e for e in events if when <= e[0] < when + timedelta(hours=1)]:
             cells.append(f'<li class="wx-ev"><small>{clock(ev[0])}</small><span class="ic">{ev[1]}</span>'
                          f'<b>{ev[2]}</b><i></i></li>')
@@ -159,7 +185,7 @@ def days_html(w, now):
         return ""
     lo_all, hi_all = min(known), max(known)
     span = max(1.0, hi_all - lo_all)
-    cells = []
+    cells, snowy = [], any(snow_amount(d) for d in days)
     for i, d in enumerate(days):
         try:
             name = "Today" if i == 0 and d["date"] == today else datetime.strptime(d["date"], "%Y-%m-%d").strftime("%a")
@@ -173,7 +199,7 @@ def days_html(w, now):
         rain = d.get("rain") or 0
         wind = f'<em>{round(d["wind"])} mph</em>' if d.get("wind") is not None else ""
         cells.append(f'<li><small>{name}</small><span class="ic">{d.get("icon", "")}</span>'
-                     f'<i>{f"{rain}%" if rain >= 20 else ""}</i><b>{deg(hi)}</b>{bar}<span class="lo">{deg(lo)}</span>'
+                     f'<i>{f"{rain}%" if rain >= 20 else ""}</i>{amount_lines(d, snowy)}<b>{deg(hi)}</b>{bar}<span class="lo">{deg(lo)}</span>'
                      f'{wind}</li>')
     return f'<ol class="wx-days" aria-label="10-day forecast">{"".join(cells)}</ol>'
 
@@ -192,8 +218,8 @@ def top_html(extras):
     lo = deg(today["low"]) if today and today.get("low") is not None else deg(w.get("low"))
     feels = (f"<span>Feels like {w['feels']}°</span>" if w.get("feels") is not None and w["feels"] != w["temp"]
              else "")
-    rain = (today or {}).get("rain") or 0
-    rain = f" · {rain}% rain" if rain >= 20 else ""
+    rain = f" · {rain_words(today)}" if rain_words(today) else ""
+    snow = f"{snow_amount(today)} snow" if snow_amount(today) else ""
     fold_bits = [f"{w['icon']} {w['temp']}°", f"H {hi} L {lo}"]
     if w.get("wind") is not None:
         fold_bits.append(f"💨 {w['wind']} mph")
@@ -203,12 +229,11 @@ def top_html(extras):
         fold_bits.append(f"🌇 {clock(set_)}" if rise <= now <= set_ else f"🌅 {clock(rise if now < rise else nxt)}")
     line = [f"Feels {w['feels']}°"] if w.get("feels") is not None and w["feels"] != w["temp"] else []
     line.append(f"H {hi} L {lo}")
-    if ((today or {}).get("rain") or 0) >= 20:
-        line.append(f"{today['rain']}% rain")
+    line += [words for words in (rain_words(today), snow) if words]
     bar = (f'<div class="wxb"><a class="wxb-now" href="{FORECAST_URL}" rel="noopener noreferrer" '
            'title="Forecast from the National Weather Service">'
            f'<span class="ic">{w["icon"]}</span><span class="wxb-temp">{w["temp"]}°</span>'
-           f'<span class="wxb-desc"><b>{esc(w["words"])} <span>· Seattle</span></b><small>{" · ".join(line)}</small></span></a>'
+           f'<span class="wxb-desc"><b>{esc(w["words"])} <span>· Seattle</span></b><small>{" · ".join(f"<span>{bit}</span>" for bit in line)}</small></span></a>'
            f'{mini_html(w, now)}'
            '<button type="button" class="wxb-open" aria-label="Show the full forecast" aria-expanded="false">'
            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>')
@@ -220,7 +245,7 @@ def top_html(extras):
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>'
             '<div class="wx-body"><div class="wx-left">'
             f'<div class="wx-now"><span class="ic">{w["icon"]}</span><span class="wx-temp">{w["temp"]}°</span>'
-            f'<span class="wx-desc"><b>{esc(w["words"])}</b><small>{feels}<span>H {hi} · L {lo}{rain}</span></small></span></div>'
+            f'<span class="wx-desc"><b>{esc(w["words"])}</b><small>{feels}<span>H {hi} · L {lo}{rain}</span>{f"<span>{snow}</span>" if snow else ""}</small></span></div>'
             f'<div class="wx-tiles">{sun_tile(today, tomorrow, now)}{wind_tile(w, today)}</div></div>'
             '<div class="wx-right"><div class="wx-tabs" role="tablist">'
             '<button type="button" role="tab" aria-selected="true" data-wx="hours">Hourly</button>'
@@ -293,6 +318,8 @@ WEATHER_CSS = """<style>
 .wx-hours .ic{font-size:22px}
 .wx-hours b,.wx-days b{font-size:16px;font-weight:600}
 .wx-hours i,.wx-days i{min-height:13px;line-height:13px;color:var(--rain);font-size:11.5px;font-style:normal;font-weight:700}
+.wx-hours i.amt,.wx-days i.amt{margin-top:-2px;font-size:11px;font-weight:600;white-space:nowrap}
+.wx-hours i.snow,.wx-days i.snow{color:#5b6b8c}
 .wx-hours .wx-ev{min-width:66px}
 .wx-hours .wx-ev b{font-size:13px;font-weight:600}
 .wx-days li{min-width:62px}
@@ -318,7 +345,7 @@ WEATHER_CSS = """<style>
 .wxb-desc b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wxb-desc b span{font-weight:400;opacity:.75}
 .wxb-desc small{font-size:12.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:640px){.wxb-desc b span{display:none}}
+@media (max-width:640px){.wxb-desc b span{display:none}.wxb-desc small{white-space:normal}.wxb-desc small span{white-space:nowrap}}
 .wxb-open{grid-area:open;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;
  background:var(--chip);color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge);cursor:pointer}
 .wxb-open svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
