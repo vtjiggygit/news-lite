@@ -4,9 +4,13 @@ example the occasional publisher in Classic Finance's news). It isn't listed any
 An article is the page's schema.org data (headline, author, date, picture) plus its main text: the block of
 paragraphs with the most words. Pages marked as not free to read (isAccessibleForFree: false) are not shown;
 they link to the original. It only fetches public web addresses, so a link can't point it at the home network.
+
+MSN's pages are empty until their own script fetches the story, so its articles and slideshows (often shared from
+the phone) are read from the same address that script uses (msn_story).
 """
 
 import gzip
+import html
 import ipaddress
 import re
 import socket
@@ -26,6 +30,12 @@ CANDIDATES = ("[itemprop=articleBody], article, #article-body, .article-body, .a
 CHROME = ["nav", "aside", "footer", "header", "form", "[role=navigation]", "[role=complementary]"]
 BODY_DROP = ["[class*=related]", "[class*=newsletter]", "[class*=subscribe]", "[class*=share]", "[class*=social]",
              "[class*=promo]", "[class*=author-bio]", "[class*=comments]"]
+
+
+# MSN: /en-us/news/other/<slug>/ar-AA2jZwNV; ar = article, ss = slideshow, vi = video (vp, an older kind)
+MSN_PATH = re.compile(r"/(?:www\.)?msn\.com/(?:([a-z]{2}-[a-z]{2})/)?(?:[^/]+/)*(ar|ss|vi|vp)-([A-Za-z0-9]+)/?")
+MSN_DATA = "https://assets.msn.com/content/view/v2/Detail"
+MSN_JUNK = re.compile(r"(?i)^(?:never miss a story|sign up for|click here & follow us|more from |read more:|related:)")
 
 
 def public_host(host):
@@ -65,6 +75,35 @@ def main_text(soup):
     # Prefer the smallest element that holds (nearly) all of the best text, not a wrapper around the whole page.
     best = min((el for w, el in scored if w >= best_words * 0.9), key=lambda el: len(str(el)))
     return best, best_words
+
+
+def msn_body(d):
+    """An MSN story's HTML with its pictures put in: the text only names them (data-document-id), and a slideshow
+    is a list of slides, each with a title, a picture and some text."""
+    esc = html.escape
+
+    def figure(image, text=""):
+        if not (image or {}).get("url"):
+            return ""
+        caption = plain_text(image.get("caption"))
+        if not caption or text:  # a slide's caption is its text again
+            caption = plain_text(image.get("attribution"))
+        return (f'<figure><img src="{esc(image["url"])}" alt="{esc(plain_text(image.get("title")))}">'
+                + (f"<figcaption>{esc(caption)}</figcaption>" if caption else "") + "</figure>")
+    def slide(s):
+        title, text = plain_text(s.get("title")), s.get("body") or ""
+        head = f"<h2>{esc(title)}</h2>" if title and title.lower() != plain_text(d.get("title")).lower() else ""
+        return head + figure(s.get("image"), text) + text
+    images = {i.get("cmsId"): i for i in d.get("imageResources") or []}
+    soup = BeautifulSoup("".join(map(slide, d["slides"])) if d.get("slides") else d.get("body") or "", "lxml")
+    for link in soup.select('a[href*="msn.com/"][href*="/channel/"]'):  # "Follow us on MSN for more"
+        (link.find_parent("p") or link).decompose()
+    for img in soup.select("img[data-document-id]"):
+        img.replace_with(BeautifulSoup(figure(images.get(img["data-document-id"])), "html.parser"))
+    first = soup.find("p", string=True)  # the text often opens with the summary, which is shown above it
+    if first is not None and plain_text(first.get_text()) == plain_text(d.get("abstract")):
+        first.decompose()
+    return str(soup.body or soup)
 
 
 class Web(Site):
@@ -109,7 +148,38 @@ class Web(Site):
                 raise NotAnArticle(url)
             return r.geturl(), data.decode(r.headers.get_content_charset() or "utf-8", errors="replace")
 
+    def msn_story(self, path, locale, kind, story_id):
+        if kind in ("vi", "vp"):
+            raise NotAvailable("This is an MSN video, so it opens on MSN.")
+        try:
+            d = self.fetcher.json(f"{MSN_DATA}/{locale or 'en-us'}/{story_id}")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403, 429):
+                raise NotAvailable("msn.com doesn't let readers like this one open its pages.") from exc
+            raise
+        if d.get("type") == "video":
+            raise NotAvailable("This is an MSN video, so it opens on MSN.")
+        body = clean_html(msn_body(d), "https://www.msn.com/", lambda u: Web.outlet_link(u), junk_text=MSN_JUNK)
+        if len(plain_text(body).split()) < 40:
+            raise NotAnArticle(path)
+        lead = BeautifulSoup(body, "lxml").find("img")
+        return {
+            "title": plain_text(d.get("title")),
+            "dek": plain_text(d.get("abstract")),
+            "byline": ", ".join(plain_text(a.get("name")) for a in d.get("authors") or [] if a.get("name")),
+            "published": parse_time(d.get("publishedDateTime")),
+            "image": lead["src"] if lead is not None else "",
+            "caption": "",
+            "body": body,
+            "source": self.original(path),
+            "kicker": " · ".join(filter(None, [plain_text((d.get("provider") or {}).get("name")), "MSN"])),
+            "related": [],
+        }
+
     def article(self, path):
+        msn = MSN_PATH.fullmatch(path)
+        if msn:
+            return self.msn_story(path, *msn.groups())
         host, _, rest = path.lstrip("/").partition("/")
         if not public_host(host):
             raise NotAvailable("News Lite only opens public web addresses.")

@@ -1152,7 +1152,7 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
                      f'<span class="arrow" aria-hidden="true">›</span></a>')
         next_button = f'<a class="nextbtn" href="{esc(nxt["link"])}" onclick="{NEXT_JS}">Next ›</a>'
     parts.append(f'<a class="orig" href="{esc(a["source"])}" target="_blank" rel="noopener noreferrer">'
-                 f'Open original on {esc(site.name)} ↗</a>')
+                 + ("Open the original page" if site.hidden else f"Open original on {esc(site.name)}") + " ↗</a>")
     parts.append("</article>")
     if coverage:
         parts.append('<h2 class="sec cover">Also covering this story</h2>')
@@ -1934,7 +1934,8 @@ def make_handler(sites):
             except NotAnArticle as exc:
                 self.log_error("%s: not an article (%s)", self.path, exc)
                 return self.send_html(render_error(
-                    site, f"This link goes to a {site.name} topic or product page, which the reader doesn't show.",
+                    site, "News Lite couldn't find an article to show on this page." if site.hidden else
+                    f"This link goes to a topic or product page on {site.name}, which the reader doesn't show.",
                     original, nxt()), 404)
             except urllib.error.HTTPError as exc:
                 if exc.code in (404, 410):

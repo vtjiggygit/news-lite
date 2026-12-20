@@ -131,6 +131,8 @@ dropping tracking parameters. A page on an outlet's site that its reader doesn't
 Sites without an outlet go to the general reader (`/web/read/<host>/<path>`, unlisted): the page's
 schema.org data plus its main block of paragraphs. It shows nothing marked as not free to read, and it only
 fetches public addresses (redirects included).
+MSN's pages are empty until their script runs, so its articles and slideshows are read from the JSON that script
+fetches (assets.msn.com); MSN videos get a note and a link.
 
 Not included:
 - AP News: apnews.com answers every automated request with a Cloudflare bot challenge.
