@@ -521,6 +521,7 @@ class TimesOfIndia(Site):
             "source": TOI + path,
             "kicker": "",
             "related": [],
+            "refused": True,  # the page leads with ways to read it in full (render_article)
         }
 
     def article(self, path):

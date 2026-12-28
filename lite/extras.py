@@ -120,6 +120,18 @@ def story_words(title):
     return {w for w in re.findall(r"[a-z0-9]+", _clean_title(title)) if len(w) > 2 and w not in STORY_STOP}
 
 
+def story_search(title, limit=3):
+    """A search for the same story elsewhere: the headline's first telling word and its names ("Shooting California
+    gurdwara" from "Shooting at California gurdwara, 7 injured, one suspect held")."""
+    known = story_words(title)
+    words = [w for w in re.findall(r"[^\W_]+", re.sub(r"['’]s\b", "", title)) if w.lower() in known and not w.isdigit()]
+    words = list(dict.fromkeys(words))
+    # A capital says nothing about the first word, or in a headline that capitalises every word.
+    names = [w for w in words[1:] if w[0].isupper()] if any(w.islower() for w in words) else []
+    picked = (words[:1] + names[:limit - 1] + [w for w in words[1:] if w not in names])[:limit]
+    return " ".join(w for w in words if w in picked)
+
+
 def same_story(title, fronts, own_slug, limit=5):
     """[(site, story)] at other outlets whose headlines share enough distinctive words with `title`."""
     mine = story_words(title)

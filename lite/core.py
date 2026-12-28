@@ -731,7 +731,7 @@ article h1{font-size:26px;line-height:1.25;margin:6px 0 10px;letter-spacing:-.2p
   text-transform:uppercase;letter-spacing:.4px}
 .upnext img{flex:none;width:84px;height:63px;object-fit:cover;border-radius:6px;background:var(--line)}
 .upnext .arrow{flex:none;font-size:26px;line-height:1;color:var(--muted)}
-.upnext+.orig{margin-top:14px}
+.upnext+.orig,.orig.find{margin-top:14px}
 .orig{display:block;margin-top:28px;padding:14px;text-align:center;border:1px solid var(--line);
   border-radius:8px;color:var(--muted);font-size:14px}
 .err{padding:40px 0;text-align:center;color:var(--muted)}
@@ -1124,7 +1124,8 @@ def render_front(site, front, fetched, minutes=0):
 def render_article(site, a, up_next=None, list_page=None, coverage=()):
     """`up_next` is (section name, story) for the story after this one in the list it was opened from:
     the outlet's front page or, when `list_page` is "/", the news feed. `coverage` is [(site, story)]: the same
-    story at other outlets."""
+    story at other outlets. When the outlet refused us the story (a["refused"]: only its summary is here), the
+    ways to read it in full come right after the summary: the original, `coverage`, and a search for it."""
     esc = html.escape
     words = len(re.sub(r"<[^>]+>", " ", a["body"]).split())
     minutes = f"{max(1, round(words / 230))} min read" if words >= 150 else ""
@@ -1143,6 +1144,17 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
         caption = f'<figcaption>{esc(caption_text)}</figcaption>' if caption_text else ""
         parts.append(f'<figure class="hero"><img src="{esc(safe_url(a["image"]))}" alt="">{caption}</figure>')
     parts.append(f'<div class="body">{body}</div>')
+    original = (f'<a class="orig" href="{esc(a["source"])}" target="_blank" rel="noopener noreferrer">'
+                + ("Open the original page" if site.hidden else f"Open original on {esc(site.name)}") + " ↗</a>")
+    elsewhere = "".join(feed_item(other, st, suffix="") for other, st in coverage)
+    if a.get("refused"):
+        from lite.extras import story_search  # here, not at the top: it imports this module
+        parts.append(original)
+        if elsewhere:
+            parts.append(f'<h2 class="sec cover">Read it in full at</h2>{elsewhere}')
+        query = urllib.parse.urlencode({"q": story_search(a["title"])})
+        parts.append(f'<a class="orig find" href="/search?{esc(query)}">'
+                     f'Find this story at {"more" if elsewhere else "other"} outlets ›</a>')
     next_button = ""
     if up_next:
         section, nxt = up_next
@@ -1151,12 +1163,11 @@ def render_article(site, a, up_next=None, list_page=None, coverage=()):
                      f'<span class="t"><small>Up next · {esc(section)}</small>{esc(nxt["title"])}</span>{img}'
                      f'<span class="arrow" aria-hidden="true">›</span></a>')
         next_button = f'<a class="nextbtn" href="{esc(nxt["link"])}" onclick="{NEXT_JS}">Next ›</a>'
-    parts.append(f'<a class="orig" href="{esc(a["source"])}" target="_blank" rel="noopener noreferrer">'
-                 + ("Open the original page" if site.hidden else f"Open original on {esc(site.name)}") + " ↗</a>")
+    if not a.get("refused"):
+        parts.append(original)
     parts.append("</article>")
-    if coverage:
-        parts.append('<h2 class="sec cover">Also covering this story</h2>')
-        parts.extend(feed_item(other, st, suffix="") for other, st in coverage)
+    if elsewhere and not a.get("refused"):
+        parts.append(f'<h2 class="sec cover">Also covering this story</h2>{elsewhere}')
     for heading, stories in a.get("related") or []:
         parts.append(f'<h2 class="sec">{esc(heading)}</h2>')
         parts.extend(story_row(st) for st in stories)
