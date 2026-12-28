@@ -113,37 +113,47 @@ def _clean_title(title):
 # --------------------------------------------------------------------------- the same story elsewhere
 
 STORY_STOP = COMMON | {"amid", "against", "despite", "via", "per", "up", "down", "out", "off", "back", "his",
-                           "her", "over", "near", "says", "say", "told", "set", "could", "would", "has", "have", "had"}
+                           "her", "over", "near", "says", "say", "told", "set", "could", "would", "has", "have", "had",
+                       # numbers say nothing about which story it is
+                       "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
 
 
 def story_words(title):
     return {w for w in re.findall(r"[a-z0-9]+", _clean_title(title)) if len(w) > 2 and w not in STORY_STOP}
 
 
-def story_search(title, limit=3):
-    """A search for the same story elsewhere: the headline's first telling word and its names ("Shooting California
-    gurdwara" from "Shooting at California gurdwara, 7 injured, one suspect held")."""
+def title_words(title):
+    """(the headline's telling words in order, those of them that are names). A capital says nothing about the first
+    word, or in a headline that capitalises every word."""
     known = story_words(title)
     words = [w for w in re.findall(r"[^\W_]+", re.sub(r"['’]s\b", "", title)) if w.lower() in known and not w.isdigit()]
     words = list(dict.fromkeys(words))
-    # A capital says nothing about the first word, or in a headline that capitalises every word.
-    names = [w for w in words[1:] if w[0].isupper()] if any(w.islower() for w in words) else []
+    return words, [w for w in words[1:] if w[0].isupper()] if any(w.islower() for w in words) else []
+
+
+def story_search(title, limit=3):
+    """A search for the same story elsewhere: the headline's first telling word and its names ("Shooting California
+    gurdwara" from "Shooting at California gurdwara, 7 injured, one suspect held")."""
+    words, names = title_words(title)
     picked = (words[:1] + names[:limit - 1] + [w for w in words[1:] if w not in names])[:limit]
     return " ".join(w for w in words if w in picked)
 
 
 def same_story(title, fronts, own_slug, limit=5):
-    """[(site, story)] at other outlets whose headlines share enough distinctive words with `title`."""
+    """[(site, story)] at other outlets whose headlines share enough distinctive words with `title`: three that
+    include one of its names, or four. (Two different shootings share "shooting", "suspect" and "injured".)"""
     mine = story_words(title)
     if len(mine) < 3:
         return []
+    names = {w.lower() for w in title_words(title)[1]}
     best = {}
     for site, st in story_pool(fronts):
         if site.slug == own_slug:
             continue
         theirs = story_words(st["title"])
         shared = mine & theirs
-        if len(shared) >= 3 and len(shared) >= 0.4 * min(len(mine), len(theirs)):
+        if (len(shared) >= 3 and (len(shared) >= 4 or not names or shared & names)
+                and len(shared) >= 0.4 * min(len(mine), len(theirs))):
             score = len(shared) / len(mine | theirs)
             if site.slug not in best or best[site.slug][0] < score:
                 best[site.slug] = (score, site, st)

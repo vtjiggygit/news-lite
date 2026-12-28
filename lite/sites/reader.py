@@ -147,6 +147,8 @@ class FeedReader(FeedFront):
                     and not (self.front_skip and self.front_skip.search(st["link"]))]
             for st in kept:  # "News/Politics" (CBC), "Culture / Digital Culture": the last part
                 st["kicker"] = st["kicker"].rsplit("/", 1)[-1].strip()
+                if re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", st["kicker"]):
+                    st["kicker"] = ""  # Fox News's category is sometimes a bare id
                 if urllib.parse.urlsplit(st["image"]).path in ("", "/"):  # a feed's bare image host
                     st["image"] = st["lead_image"] = ""
             if kept:
