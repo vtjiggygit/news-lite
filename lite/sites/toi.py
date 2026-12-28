@@ -1,21 +1,32 @@
 """Times of India (US edition). A port of TOI Lite: the front page and search come from the JSON TOI
 embeds or serves, and article bodies are rebuilt by a TOI-specific parser that drops the ad slots, polls,
 video plugs and promo paragraphs TOI splices into its text.
+
+When TOI's Akamai refuses our server's story requests (403 to every story page from 2026-12-27; the front page
+still loads), a story shows what TOI itself published about it: the front page's headline, picture and summary
+and its RSS feeds' summary, byline and time, with the full story linked on TOI.
 """
 
 import html
 import json
 import re
+import time
+import urllib.error
 import urllib.parse
 from html.parser import HTMLParser
 
-from lite.core import Site, format_time, parse_time, plain_text, story
+from lite.core import NotAvailable, Site, format_time, parse_time, plain_text, story
+from lite.sites.feeds import feed_items
 
 TOI = "https://timesofindia.indiatimes.com"
 TOI_HOST = "timesofindia.indiatimes.com"
 HOME_URL = TOI + "/us"
 SEARCH_API = "https://toifeeds.indiatimes.com/treact/feeds/toi/web/show/topic"
 SEARCH_PAGE_SIZE = 20
+# TOI's RSS feeds (top stories and the main sections), read only while its story pages refuse us
+RSS_FEEDS = [TOI + "/rssfeedstopstories.cms"] + [f"{TOI}/rssfeeds/{n}.cms" for n in (
+    "296589292", "30359486", "-2128936835", "1898055", "66949542", "4719148", "1081479906")]
+RSS_TTL = 600
 # Homepage sections to hide entirely, and widget types that are never news (ads, video/promo carousels,
 # polls, keyword chips). Photo galleries and videos aren't rendered either.
 SKIP_SECTIONS = {"Spotlight", "Abound", "Poll", "WILLO TV"}
@@ -387,6 +398,19 @@ class RelatedExtractor(HTMLParser):
             self.collecting = False
 
 
+def byline_case(name):
+    """TOI's feeds give bylines in capitals ("IP SINGH", "TOI TECH DESK"): "IP Singh", "TOI Tech Desk"."""
+    if not name.isupper():
+        return name
+    return " ".join(w if len(w) <= 2 or w == "TOI" else w.capitalize() for w in name.split())
+
+
+def story_id(path):
+    """TOI's id for a story ("137096085" in /…/articleshow/137096085.cms)."""
+    m = re.search(r"/(\d+)\.cms$", path)
+    return m.group(1) if m else path
+
+
 class TimesOfIndia(Site):
     key = "toi"
     slug = "toi"
@@ -396,6 +420,12 @@ class TimesOfIndia(Site):
     accent = "#c1121f"
     origin = TOI
     group = "News"
+
+    def __init__(self):
+        super().__init__()
+        self.listed = {}     # our link -> the front page's headline, summary and picture (for blocked())
+        self.rss = {}        # story id -> its RSS item
+        self.rss_loaded = 0
 
     def read_path(self, url):
         parts = urllib.parse.urlsplit(urllib.parse.urljoin(TOI + "/", url or ""))
@@ -428,6 +458,7 @@ class TimesOfIndia(Site):
                 st = story(item["hl"], link, image=thumb_url(item.get("imageid"), item.get("imagesize")),
                            summary=item.get("syn"), live=item.get("tn") == "liveblog")
                 st["lead_image"] = thumb_url(item.get("imageid"), item.get("imagesize"), 720)
+                self.listed[link] = {"title": st["title"], "summary": st["summary"], "image": st["lead_image"]}
                 bucket.append(st)
         return {"sections": [(n, s) for n, s in sections.items() if s]}
 
@@ -450,8 +481,55 @@ class TimesOfIndia(Site):
         return {"stories": stories, "more": more}
 
     # -- article page
+    def rss_items(self):
+        """{story id: RSS item} from TOI's feeds, reloaded at most every RSS_TTL seconds."""
+        if time.time() - self.rss_loaded > RSS_TTL:
+            for url in RSS_FEEDS:
+                try:
+                    items = feed_items(self.fetcher.get(url, accept="application/rss+xml, */*")[1])
+                except Exception:
+                    continue
+                for item in items:
+                    path = self.read_path(item["link"])
+                    if path:
+                        self.rss[story_id(path)] = item
+            self.rss_loaded = time.time()
+        return self.rss
+
+    def blocked(self, path):
+        """The story's page while TOI refuses ours: what TOI published about it elsewhere, and a link to it."""
+        listed = self.listed.get(self.local_link(TOI + path)) or {}
+        try:
+            item = self.rss_items().get(story_id(path)) or {}
+        except Exception:
+            item = {}
+        title = listed.get("title") or item.get("title")
+        if not title:
+            raise NotAvailable("Times of India isn't letting News Lite read its stories right now, so this one opens there.")
+        summary = item.get("summary") or listed.get("summary") or ""
+        author = item.get("author") or ""
+        note = ("Times of India isn't letting News Lite read its stories right now, so this is "
+                + ("TOI's summary" if summary else "only the headline") + ". The full story is on its site.")
+        return {
+            "title": title,
+            "dek": "",
+            "byline": byline_case(author),
+            "published": item.get("published"),
+            "image": listed.get("image") or item.get("image") or "",
+            "caption": "",
+            "body": (f"<p>{html.escape(summary)}</p>" if summary else "") + f"<p><em>{html.escape(note)}</em></p>",
+            "source": TOI + path,
+            "kicker": "",
+            "related": [],
+        }
+
     def article(self, path):
-        final_url, page = self.fetcher.get(TOI + path)
+        try:
+            final_url, page = self.fetcher.get(TOI + path)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):  # Akamai's "Access Denied"
+                return self.blocked(path)
+            raise
         ld = ld_json(page, {"LiveBlogPosting"}) if "/liveblog/" in path else {}
         if ld.get("liveBlogUpdate"):
             body = liveblog_body(ld["liveBlogUpdate"])
