@@ -7,6 +7,7 @@ import urllib.error
 import urllib.parse
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
+from xml.parsers import expat
 
 from lite.core import NotAvailable, parse_time, plain_text
 
@@ -45,15 +46,32 @@ def _numeric_entities(xml):
     return HTML_ENTITY.sub(fix, BARE_AMP.sub("&amp;", xml))
 
 
+JUNK_AFTER_END = expat.errors.codes[expat.errors.XML_ERROR_JUNK_AFTER_DOC_ELEMENT]
+
+
+def _feed_root(data):
+    """The feed's root element. Whatever follows its closing tag is ignored: from 2026-12-22 Scroll.in's feed came
+    with extra content there, which failed the whole outlet."""
+    builder = ET.TreeBuilder()
+    parser = ET.XMLParser(target=builder)
+    try:
+        parser.feed(data)
+        return parser.close()
+    except ET.ParseError as exc:
+        if exc.code != JUNK_AFTER_END:
+            raise
+        return builder.close()  # the feed itself was read in full before the extra content
+
+
 def feed_items(xml):
     """[{"title", "link", "summary", "published", "image", "author", "categories", "premium"}] from an RSS or Atom
     feed ("premium": an RSS item the feed marks as for subscribers)."""
     data = xml.encode("utf-8") if isinstance(xml, str) else xml
     try:
-        root = ET.fromstring(data)
+        root = _feed_root(data)
     except ET.ParseError:  # a feed using HTML entities XML doesn't define
         text = data.decode("utf-8", "replace") if isinstance(data, bytes) else data
-        root = ET.fromstring(_numeric_entities(text).encode("utf-8"))
+        root = _feed_root(_numeric_entities(text).encode("utf-8"))
     items = []
     for item in root.iter("item"):
         content = item.findtext("content:encoded", namespaces=NS) or ""
